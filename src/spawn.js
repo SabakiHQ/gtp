@@ -1,92 +1,101 @@
 const path = require('path')
 
-// Since Node.js 18.20.2 / 20.12.2 / 21.7.2 (CVE-2024-27980), child_process.spawn
-// on Windows refuses to run a .bat/.cmd file unless it is invoked through a shell;
-// it throws EINVAL otherwise. Batch files therefore have to be launched via
-// cmd.exe. prepareSpawn() rewrites the (command, args, options) tuple for that
-// case and leaves every other case -- all non-Windows platforms, and Windows
-// .exe/extensionless commands -- completely untouched.
+// Node refuses to spawn .bat/.cmd files without a shell (CVE-2024-27980), so
+// prepareSpawn() runs them through cmd.exe and leaves everything else as is.
 //
-// The cmd.exe argument-escaping below is a faithful port of the battle-tested
-// logic in cross-spawn 7 (https://github.com/moxystudio/node-cross-spawn, MIT).
-// Keeping it inline avoids adding a runtime dependency to this otherwise
-// dependency-free package. See tests/spawn.test.js, which cross-checks it against
-// cross-spawn's own escape functions.
+// The escaping is ported from cross-spawn 7.1.0
+// (https://github.com/moxystudio/node-cross-spawn, MIT, Copyright (c) 2018 Made
+// With MOXY Lda). A batch file that forwards its arguments with %* makes
+// cmd.exe parse them a second time, so arguments are kept literal with double
+// quotes rather than ^ escapes, as Rust does since BatBadBut (CVE-2024-24576).
 
-// cmd.exe metacharacters -- see http://www.robvanderwoude.com/escapechars.php
-const metaCharsRegExp = /([()\][%!^"`<>&|;, *?])/g
 const isBatchRegExp = /\.(?:bat|cmd)$/i
-// Matches an npm cmd-shim in node_modules/.bin: those proxy through an extra
-// cmd.exe, so their metachars must be double-escaped.
-const isCmdShimRegExp = /node_modules[\\/]\.bin[\\/][^\\/]+\.cmd$/i
+// Spawned directly, `foo.bat.` would run foo.bat with unescaped arguments, since
+// Windows strips trailing dots and spaces.
+const trailingDotsAndSpacesRegExp = /[. ]+$/
+const lineBreakRegExp = /[\r\n]/
 
-function escapeCommand(arg) {
-  // Escape meta chars
-  return arg.replace(metaCharsRegExp, '^$1')
+function assertNoLineBreaks(arg) {
+  // cmd.exe treats line breaks as command separators and can't escape them.
+  if (lineBreakRegExp.test(arg)) {
+    throw new TypeError(
+      'The command and its arguments cannot contain line breaks when executed through cmd.exe'
+    )
+  }
 }
 
-function escapeArgument(arg, doubleEscapeMetaChars) {
-  // Convert to string
-  arg = `${arg}`
+// %VAR% expands even inside quotes or after ^, so interrupt it with an empty
+// substring of %cd% (needs /e:on).
+function escapePercent(arg) {
+  return arg.replace(/%/g, '%%cd:~,%')
+}
 
-  // Sequence of backslashes followed by a double quote: double up all the
-  // backslashes and escape the double quote.
-  arg = arg.replace(/(?=(\\+?)?)\1"/g, '$1$1\\"')
+// Quotes an argument for the Microsoft C runtime, where backslashes are only
+// special before a double quote. Embedded quotes are doubled, which keeps
+// cmd.exe's own quoting balanced.
+function quoteArgument(arg) {
+  let quoted = '"'
+  let backslashes = 0
 
-  // Sequence of backslashes followed by the end of the string (which will
-  // become a double quote later): double up all the backslashes.
-  arg = arg.replace(/(?=(\\+?)?)\1$/, '$1$1')
+  for (let char of arg) {
+    if (char === '\\') {
+      backslashes++
+      continue
+    }
 
-  // Quote the whole thing.
-  arg = `"${arg}"`
+    if (char === '"') {
+      quoted += '\\'.repeat(backslashes * 2) + '""'
+    } else {
+      quoted += '\\'.repeat(backslashes) + char
+    }
 
-  // Escape meta chars.
-  arg = arg.replace(metaCharsRegExp, '^$1')
-
-  // Double escape meta chars if necessary.
-  if (doubleEscapeMetaChars) {
-    arg = arg.replace(metaCharsRegExp, '^$1')
+    backslashes = 0
   }
 
-  return arg
+  return quoted + '\\'.repeat(backslashes * 2) + '"'
 }
 
-// Returns the exact {command, args, options} tuple to hand to child_process.spawn.
-// Pure and side-effect free, so the Windows path is unit-testable on any host.
+function escapeCommand(command) {
+  assertNoLineBreaks(command)
+
+  // File names can't contain double quotes.
+  return `"${escapePercent(command)}"`
+}
+
+function escapeArgument(arg) {
+  arg = `${arg}`
+  assertNoLineBreaks(arg)
+
+  return escapePercent(quoteArgument(arg))
+}
+
+function isBatchFile(command) {
+  return isBatchRegExp.test(command.replace(trailingDotsAndSpacesRegExp, ''))
+}
+
+// Returns the {command, args, options} to hand to child_process.spawn. Throws a
+// TypeError if a batch file's command or arguments contain a line break.
 function prepareSpawn(
   command,
   args = [],
   options = {},
   platform = process.platform
 ) {
-  // Every non-Windows platform spawns exactly as before.
-  if (platform !== 'win32') {
+  // With shell: true, Node runs the batch file itself.
+  if (platform !== 'win32' || options.shell || !isBatchFile(command)) {
     return {command, args, options}
   }
 
-  // Only .bat/.cmd files are affected; .exe and extensionless commands still
-  // spawn directly, and if the caller already opted into a shell, Node handles
-  // the batch file itself -- don't double-wrap.
-  if (!isBatchRegExp.test(command) || options.shell) {
-    return {command, args, options}
-  }
-
-  // Normalize posix separators into Windows ones (foo/bar.bat -> foo\bar.bat),
-  // otherwise cmd.exe fails to find the file. Use the win32 variant explicitly
-  // so the result is correct even when this runs on a non-Windows host.
-  const normalizedCommand = path.win32.normalize(command)
-  const needsDoubleEscapeMetaChars = isCmdShimRegExp.test(normalizedCommand)
-
-  const escapedCommand = escapeCommand(normalizedCommand)
-  const escapedArgs = args.map(arg =>
-    escapeArgument(arg, needsDoubleEscapeMetaChars)
-  )
-  const shellCommand = [escapedCommand].concat(escapedArgs).join(' ')
+  // cmd.exe can't find foo/bar.bat. The win32 variant keeps this correct when
+  // running off Windows, e.g. in tests.
+  let shellCommand = [escapeCommand(path.win32.normalize(command))]
+    .concat(args.map(escapeArgument))
+    .join(' ')
 
   return {
     command: process.env.comspec || 'cmd.exe',
-    args: ['/d', '/s', '/c', `"${shellCommand}"`],
-    // Tell Node's spawn that the arguments are already escaped.
+    // /e:on for the %cd:~,% trick, /v:off so !VAR! isn't expanded.
+    args: ['/d', '/e:on', '/v:off', '/s', '/c', `"${shellCommand}"`],
     options: {...options, windowsVerbatimArguments: true}
   }
 }
