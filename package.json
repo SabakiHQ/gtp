@@ -3,6 +3,9 @@
   "version": "3.2.1-rc.0",
   "description": "A Node.js module for handling GTP engines.",
   "main": "./src/main.js",
+  "files": [
+    "src"
+  ],
   "scripts": {
     "test": "tap --allow-incomplete-coverage tests/*.test.js",
     "format": "prettier **/*.{js,md} --write",
