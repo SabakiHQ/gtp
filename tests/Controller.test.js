@@ -279,4 +279,31 @@ t.test('spawn failures', async t => {
     t.equal(evt.code, 3)
     t.equal(evt.error, null)
   })
+
+  t.test('should report arguments cmd.exe would reject', async t => {
+    // prepareSpawn() throws for line breaks in a Windows batch file's
+    // arguments; that has to come through as a failed start, not a throw.
+    let rejection = new TypeError('line break')
+    let MockedController = t.mockRequire('../src/Controller.js', {
+      '../src/spawn.js': {
+        prepareSpawn() {
+          throw rejection
+        }
+      }
+    })
+
+    let controller = new MockedController('C:\\e\\k.bat', ['a\nb'])
+    let error = new Promise(resolve => controller.once('error', resolve))
+    let stopped = new Promise(resolve => controller.once('stopped', resolve))
+
+    t.doesNotThrow(() => controller.start())
+    t.equal(await error, rejection)
+
+    let evt = await stopped
+
+    t.equal(evt.error, rejection)
+    t.equal(evt.code, null)
+    t.equal(evt.signal, null)
+    t.equal(controller.process, null, 'should not hold a process')
+  })
 })

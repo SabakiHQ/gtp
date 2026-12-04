@@ -27,11 +27,20 @@ class Controller extends EventEmitter {
   start() {
     if (this.process != null) return
 
-    let {command, args, options} = prepareSpawn(
-      this.path,
-      this.args,
-      this.spawnOptions
-    )
+    let prepared
+
+    try {
+      prepared = prepareSpawn(this.path, this.args, this.spawnOptions)
+    } catch (error) {
+      // Report it like a failed spawn, which is also asynchronous.
+      process.nextTick(() => {
+        if (this.listenerCount('error') > 0) this.emit('error', error)
+        this.emit('stopped', {code: null, signal: null, error})
+      })
+      return
+    }
+
+    let {command, args, options} = prepared
     let child = spawn(command, args, options)
 
     this.process = child
