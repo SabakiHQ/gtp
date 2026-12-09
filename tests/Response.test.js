@@ -18,6 +18,34 @@ test('should parse a response with an id', () => {
   })
 })
 
+test('should only take digits before whitespace as an id', () => {
+  assert.deepEqual(Response.fromString('=19x19'), {
+    id: null,
+    content: '19x19',
+    error: false,
+  })
+
+  assert.deepEqual(Response.fromString('=1e3 ok'), {
+    id: null,
+    content: '1e3 ok',
+    error: false,
+  })
+
+  assert.deepEqual(Response.fromString('?12'), {
+    id: 12,
+    content: '',
+    error: true,
+  })
+})
+
+test('should strip an id with leading zeros completely', () => {
+  assert.deepEqual(Response.fromString('=007 ok'), {
+    id: 7,
+    content: 'ok',
+    error: false,
+  })
+})
+
 test('should parse multiline response', () => {
   assert.deepEqual(Response.fromString('= ok\nwhatever'), {
     id: null,
