@@ -1,7 +1,8 @@
 const {describe, it, beforeEach} = require('node:test')
 const assert = require('node:assert/strict')
 const {spawnSync} = require('child_process')
-const {join} = require('path')
+const fs = require('fs')
+const {dirname, join, resolve} = require('path')
 const {PassThrough} = require('stream')
 const {Engine, StreamController} = require('..')
 
@@ -119,5 +120,54 @@ describe('stop', () => {
       'quit',
       'stopped',
     ])
+  })
+})
+
+describe('outside Node', () => {
+  // Evaluates the source like a bundle does: require() calls are resolved, but
+  // there is no `require` for eval('require') to find, which is how the
+  // ponyfills notice.
+  function loadBundled(file, cache = {}) {
+    if (cache[file] != null) return cache[file].exports
+
+    let module = (cache[file] = {exports: {}})
+    let source = fs.readFileSync(file, 'utf8')
+    let bundled = (id) =>
+      id.startsWith('.')
+        ? loadBundled(require.resolve(resolve(dirname(file), id)), cache)
+        : require(id)
+
+    new Function(
+      'module',
+      'exports',
+      'bundled',
+      source.replace(/\brequire\(/g, 'bundled('),
+    )(module, module.exports, bundled)
+
+    return module.exports
+  }
+
+  it('should start and stop without the readline module', async () => {
+    let {Engine} = loadBundled(require.resolve('../src/main'))
+    let engine = new Engine('Browser Engine', '0.1')
+    let input = new PassThrough()
+    let output = new PassThrough()
+    let events = []
+
+    engine.on('started', () => events.push('started'))
+    engine.on('stopped', () => events.push('stopped'))
+    engine.start({input, output})
+
+    let controller = new StreamController(input, output)
+    let response = await controller.sendCommand({name: 'name'})
+    assert.equal(response.content, 'Browser Engine')
+
+    engine.stop()
+    assert.deepEqual(events, ['started', 'stopped'])
+
+    // No longer listening.
+    input.write('name\n')
+    await new Promise(setImmediate)
+    assert.deepEqual(engine.commands, [])
   })
 })

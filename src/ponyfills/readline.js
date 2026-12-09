@@ -13,16 +13,14 @@ module.exports = (() => {
   return {
     createInterface({input}) {
       let lineReader = new EventEmitter()
-
-      this._unsubscribe = lineSubscribe(input, (line) => {
+      let unsubscribe = lineSubscribe(input, (line) => {
         lineReader.emit('line', line)
       })
 
+      lineReader.close = () => unsubscribe()
+      lineReader.prompt = () => {}
+
       return lineReader
     },
-    close() {
-      this._unsubscribe()
-    },
-    prompt() {},
   }
 })()
