@@ -1,7 +1,7 @@
 const {describe, it, test, beforeEach, afterEach} = require('node:test')
 const assert = require('node:assert/strict')
 const {PassThrough} = require('stream')
-const testEngine = require('./engines/testEngine')
+const createTestEngine = require('./engines/testEngine')
 const {ControllerStateTracker} = require('..')
 
 let stateTracker, sent
@@ -11,7 +11,7 @@ beforeEach(() => {
   let output = new PassThrough()
 
   sent = ''
-  testEngine.start({input, output})
+  createTestEngine().start({input, output})
   stateTracker = ControllerStateTracker.fromStreamController(input, output)
 })
 
@@ -275,6 +275,8 @@ describe('sync history state', () => {
 })
 
 test('queueCommand will send command after syncs are done', async () => {
+  await stateTracker.controller.sendCommand({name: 'enableundo'})
+
   let commands = [
     {name: 'set_free_handicap', args: ['F4', 'G4', 'H4']},
     {name: 'play', args: ['B', 'D4']},
