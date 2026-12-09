@@ -108,7 +108,7 @@ class ControllerStateTracker {
                 })
               })
 
-          if (vertex !== 'RESIGN') {
+          if (vertex != null && vertex !== 'RESIGN') {
             this.state.history.push({name: 'play', args: [color, vertex]})
           }
         } else if (command.name === 'undo') {
