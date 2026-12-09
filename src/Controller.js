@@ -55,12 +55,16 @@ class Controller extends EventEmitter {
     // Writing to an engine that has just died fails asynchronously with EPIPE.
     // The death itself is reported through 'stopped'.
     for (let stream of [child.stdin, child.stdout, child.stderr]) {
-      stream.on('error', () => {})
+      if (stream != null) stream.on('error', () => {})
     }
 
-    this._unsubscribeStderr = lineSubscribe(child.stderr, (line) => {
-      this.emit('stderr', {content: line})
-    })
+    // There is no stderr with e.g. stdio: ['pipe', 'pipe', 'inherit'].
+    this._unsubscribeStderr =
+      child.stderr == null
+        ? () => {}
+        : lineSubscribe(child.stderr, (line) => {
+            this.emit('stderr', {content: line})
+          })
 
     let stopped = ({code = null, signal = null, error = null}) => {
       if (this.process !== child) return

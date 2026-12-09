@@ -385,6 +385,24 @@ describe('engine process', () => {
     },
   )
 
+  it('should work without a stderr pipe', async (t) => {
+    let controller = new Controller(
+      process.execPath,
+      [join(__dirname, 'engines', 'testEngine.cli.js')],
+      {stdio: ['pipe', 'pipe', 'ignore']},
+    )
+
+    // start() used to throw after spawning, leaving the engine running.
+    t.after(() => controller.process != null && controller.process.kill())
+    controller.start()
+
+    let response = await controller.sendCommand({name: 'name'})
+    assert.equal(response.content, 'Test Engine')
+
+    await controller.stop()
+    assert.equal(controller.process, null)
+  })
+
   it('should not throw when writing to an engine that has just died', async () => {
     let controller = new Controller(process.execPath, ['-e', 'process.exit(3)'])
     controller.start()
