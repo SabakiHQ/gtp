@@ -2,8 +2,14 @@ exports.normalizeVertex = (vertex) => vertex.trim().toUpperCase()
 
 exports.lineSubscribe = function (readable, subscriber) {
   let buffer = ''
+  // Keeps characters intact that are split across chunks.
+  let decoder = new TextDecoder()
   let listener = (data) => {
-    buffer += data.toString().replace(/\r/g, '')
+    let text = ArrayBuffer.isView(data)
+      ? decoder.decode(data, {stream: true})
+      : `${data}`
+
+    buffer += text.replace(/\r/g, '')
 
     let newlineIndex = buffer.lastIndexOf('\n')
 
@@ -18,6 +24,21 @@ exports.lineSubscribe = function (readable, subscriber) {
     }
   }
 
+  // Delivers a last line that has no line break.
+  let flush = () => {
+    let rest = buffer + decoder.decode()
+
+    buffer = ''
+    if (rest !== '') subscriber(rest)
+  }
+
   readable.on('data', listener)
-  return () => readable.removeListener('data', listener)
+  readable.on('end', flush)
+
+  return ({flush: flushRest = false} = {}) => {
+    readable.removeListener('data', listener)
+    readable.removeListener('end', flush)
+
+    if (flushRest) flush()
+  }
 }

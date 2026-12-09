@@ -1,7 +1,23 @@
 const {describe, it, beforeEach, afterEach} = require('node:test')
 const assert = require('node:assert/strict')
+const {spawn} = require('child_process')
 const {join} = require('path')
 const {Controller} = require('..')
+
+const windows = process.platform === 'win32'
+
+// prepareSpawn() only rewrites batch files on Windows.
+function asWindows(fn) {
+  let platform = Object.getOwnPropertyDescriptor(process, 'platform')
+
+  Object.defineProperty(process, 'platform', {...platform, value: 'win32'})
+
+  try {
+    return fn()
+  } finally {
+    Object.defineProperty(process, 'platform', platform)
+  }
+}
 
 describe('sendCommand', () => {
   let controller
@@ -220,12 +236,24 @@ describe('spawn failures', () => {
     {
       what: 'a path that is a directory',
       path: join(__dirname, 'engines'),
-      codes: ['EACCES', 'EISDIR'],
+      codes: windows ? ['ENOENT'] : ['EACCES', 'EISDIR'],
     },
     {
       what: 'a file that is not executable',
       path: join(__dirname, 'engines', 'testEngine.js'),
-      codes: ['EACCES'],
+      // spawn() throws this one on Windows (UNKNOWN on Node 18).
+      codes: windows ? ['EFTYPE', 'UNKNOWN'] : ['EACCES'],
+    },
+    // child_process.spawn() throws these instead of emitting 'error'.
+    {
+      what: 'a path through a file',
+      path: join(__filename, 'engine'),
+      codes: windows ? ['ENOENT'] : ['ENOTDIR'],
+    },
+    {
+      what: 'an empty path',
+      path: '',
+      codes: ['ERR_INVALID_ARG_VALUE'],
     },
   ]
 
@@ -278,6 +306,23 @@ describe('spawn failures', () => {
     await controller.stop()
   })
 
+  it('should reject commands when the engine cannot be started', async () => {
+    let controller = new Controller('')
+
+    await assert.rejects(controller.sendCommand({name: 'name'}), {
+      code: 'ERR_INVALID_ARG_VALUE',
+    })
+    assert.equal(controller.process, null)
+
+    controller = new Controller('C:\\e\\k.bat', ['a\nb'])
+
+    await assert.rejects(
+      asWindows(() => controller.sendCommand({name: 'name'})),
+      /line breaks/,
+    )
+    assert.equal(controller.process, null)
+  })
+
   it('should report the exit code of an engine that quits', async () => {
     let controller = new Controller('node', ['-e', 'process.exit(3)'])
     let stopped = new Promise((resolve) => controller.once('stopped', resolve))
@@ -295,15 +340,8 @@ describe('spawn failures', () => {
     let controller = new Controller('C:\\e\\k.bat', ['a\nb'])
     let error = new Promise((resolve) => controller.once('error', resolve))
     let stopped = new Promise((resolve) => controller.once('stopped', resolve))
-    let platform = Object.getOwnPropertyDescriptor(process, 'platform')
 
-    Object.defineProperty(process, 'platform', {...platform, value: 'win32'})
-
-    try {
-      assert.doesNotThrow(() => controller.start())
-    } finally {
-      Object.defineProperty(process, 'platform', platform)
-    }
+    assert.doesNotThrow(() => asWindows(() => controller.start()))
 
     let rejection = await error
     assert.ok(rejection instanceof TypeError)
@@ -315,5 +353,84 @@ describe('spawn failures', () => {
     assert.equal(evt.code, null)
     assert.equal(evt.signal, null)
     assert.equal(controller.process, null, 'should not hold a process')
+  })
+})
+
+describe('engine process', () => {
+  it(
+    'should not signal its own process group when killed during a failed spawn',
+    {skip: windows && 'POSIX only'},
+    async () => {
+      // Until its 'error' event, a ChildProcess that failed to spawn has no
+      // pid, and kill() on it reaches kill(0, SIGTERM): every process in the
+      // caller's group. Runs in a child with a group of its own.
+      let script = `
+        const {Controller} = require(${JSON.stringify(join(__dirname, '..'))})
+        let controller = new Controller('/does/not/exist')
+
+        process.on('SIGTERM', () => console.log('SIGTERM'))
+        controller.start()
+        controller.kill().then(() => setTimeout(() => console.log('done'), 200))
+      `
+      let child = spawn(process.execPath, ['-e', script], {
+        detached: true,
+        stdio: ['ignore', 'pipe', 'inherit'],
+      })
+      let output = ''
+
+      child.stdout.on('data', (chunk) => (output += chunk))
+      await new Promise((resolve) => child.once('close', resolve))
+
+      assert.equal(output, 'done\n')
+    },
+  )
+
+  it('should work without a stderr pipe', async (t) => {
+    let controller = new Controller(
+      process.execPath,
+      [join(__dirname, 'engines', 'testEngine.cli.js')],
+      {stdio: ['pipe', 'pipe', 'ignore']},
+    )
+
+    // start() used to throw after spawning, leaving the engine running.
+    t.after(() => controller.process != null && controller.process.kill())
+    controller.start()
+
+    let response = await controller.sendCommand({name: 'name'})
+    assert.equal(response.content, 'Test Engine')
+
+    await controller.stop()
+    assert.equal(controller.process, null)
+  })
+
+  it('should report a last stderr line without a line break', async () => {
+    // Often the one line that says why the engine gave up.
+    let controller = new Controller(process.execPath, [
+      '-e',
+      "process.stderr.write('reading config\\nfatal: no model'); process.exitCode = 1",
+    ])
+    let lines = []
+    let stopped = new Promise((resolve) => controller.once('stopped', resolve))
+
+    controller.on('stderr', ({content}) => lines.push(content))
+    controller.start()
+
+    assert.equal((await stopped).code, 1)
+    assert.deepEqual(lines, ['reading config', 'fatal: no model'])
+  })
+
+  it('should not throw when writing to an engine that has just died', async () => {
+    let controller = new Controller(process.execPath, ['-e', 'process.exit(3)'])
+    controller.start()
+
+    // The engine is gone, but its exit has not been processed yet. The write
+    // then fails asynchronously with EPIPE on stdin, which used to be an
+    // unhandled 'error' event.
+    let until = Date.now() + 500
+    while (Date.now() < until) {}
+
+    await assert.rejects(controller.sendCommand({name: 'name'}), {
+      message: 'GTP engine output has stopped',
+    })
   })
 })
