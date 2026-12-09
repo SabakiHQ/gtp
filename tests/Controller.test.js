@@ -3,6 +3,21 @@ const assert = require('node:assert/strict')
 const {join} = require('path')
 const {Controller} = require('..')
 
+const windows = process.platform === 'win32'
+
+// prepareSpawn() only rewrites batch files on Windows.
+function asWindows(fn) {
+  let platform = Object.getOwnPropertyDescriptor(process, 'platform')
+
+  Object.defineProperty(process, 'platform', {...platform, value: 'win32'})
+
+  try {
+    return fn()
+  } finally {
+    Object.defineProperty(process, 'platform', platform)
+  }
+}
+
 describe('sendCommand', () => {
   let controller
 
@@ -220,12 +235,24 @@ describe('spawn failures', () => {
     {
       what: 'a path that is a directory',
       path: join(__dirname, 'engines'),
-      codes: ['EACCES', 'EISDIR'],
+      codes: windows ? ['ENOENT'] : ['EACCES', 'EISDIR'],
     },
     {
       what: 'a file that is not executable',
       path: join(__dirname, 'engines', 'testEngine.js'),
-      codes: ['EACCES'],
+      // spawn() throws this one on Windows (UNKNOWN on Node 18).
+      codes: windows ? ['EFTYPE', 'UNKNOWN'] : ['EACCES'],
+    },
+    // child_process.spawn() throws these instead of emitting 'error'.
+    {
+      what: 'a path through a file',
+      path: join(__filename, 'engine'),
+      codes: windows ? ['ENOENT'] : ['ENOTDIR'],
+    },
+    {
+      what: 'an empty path',
+      path: '',
+      codes: ['ERR_INVALID_ARG_VALUE'],
     },
   ]
 
@@ -278,6 +305,23 @@ describe('spawn failures', () => {
     await controller.stop()
   })
 
+  it('should reject commands when the engine cannot be started', async () => {
+    let controller = new Controller('')
+
+    await assert.rejects(controller.sendCommand({name: 'name'}), {
+      code: 'ERR_INVALID_ARG_VALUE',
+    })
+    assert.equal(controller.process, null)
+
+    controller = new Controller('C:\\e\\k.bat', ['a\nb'])
+
+    await assert.rejects(
+      asWindows(() => controller.sendCommand({name: 'name'})),
+      /line breaks/,
+    )
+    assert.equal(controller.process, null)
+  })
+
   it('should report the exit code of an engine that quits', async () => {
     let controller = new Controller('node', ['-e', 'process.exit(3)'])
     let stopped = new Promise((resolve) => controller.once('stopped', resolve))
@@ -295,15 +339,8 @@ describe('spawn failures', () => {
     let controller = new Controller('C:\\e\\k.bat', ['a\nb'])
     let error = new Promise((resolve) => controller.once('error', resolve))
     let stopped = new Promise((resolve) => controller.once('stopped', resolve))
-    let platform = Object.getOwnPropertyDescriptor(process, 'platform')
 
-    Object.defineProperty(process, 'platform', {...platform, value: 'win32'})
-
-    try {
-      assert.doesNotThrow(() => controller.start())
-    } finally {
-      Object.defineProperty(process, 'platform', platform)
-    }
+    assert.doesNotThrow(() => asWindows(() => controller.start()))
 
     let rejection = await error
     assert.ok(rejection instanceof TypeError)

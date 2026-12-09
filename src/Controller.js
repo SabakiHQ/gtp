@@ -13,6 +13,7 @@ class Controller extends EventEmitter {
     this.spawnOptions = spawnOptions
 
     this._streamController = null
+    this._startError = null
     this.process = null
   }
 
@@ -27,11 +28,20 @@ class Controller extends EventEmitter {
   start() {
     if (this.process != null) return
 
-    let prepared
+    let child
 
     try {
-      prepared = prepareSpawn(this.path, this.args, this.spawnOptions)
+      let {command, args, options} = prepareSpawn(
+        this.path,
+        this.args,
+        this.spawnOptions,
+      )
+
+      // Throws for anything but the few errors Node reports asynchronously.
+      child = spawn(command, args, options)
     } catch (error) {
+      this._startError = error
+
       // Report it like a failed spawn, which is also asynchronous.
       process.nextTick(() => {
         if (this.listenerCount('error') > 0) this.emit('error', error)
@@ -39,9 +49,6 @@ class Controller extends EventEmitter {
       })
       return
     }
-
-    let {command, args, options} = prepared
-    let child = spawn(command, args, options)
 
     this.process = child
 
@@ -120,6 +127,7 @@ class Controller extends EventEmitter {
 
   async sendCommand(command, subscriber = () => {}) {
     if (this.process == null) this.start()
+    if (this._streamController == null) throw this._startError
 
     return await this._streamController.sendCommand(command, subscriber)
   }
