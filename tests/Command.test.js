@@ -34,6 +34,13 @@ test('should parse a command with some arguments', () => {
   })
 })
 
+test('should parse a lone id as an empty command', () => {
+  let command = Command.fromString('5')
+
+  assert.deepEqual(command, {id: 5, name: '', args: []})
+  assert.equal(Command.toString(command), '5')
+})
+
 test('should generate command with id and arguments', () => {
   assert.equal(
     Command.toString({id: 54, name: 'genmove', args: ['B', 'white']}),

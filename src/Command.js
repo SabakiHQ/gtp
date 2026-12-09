@@ -7,7 +7,7 @@ exports.fromString = function (input) {
   if (!isNaN(id) && id + '' === inputs[0]) inputs.shift()
   else id = null
 
-  let [name, ...args] = inputs
+  let [name = '', ...args] = inputs
   return {id, name, args}
 }
 
