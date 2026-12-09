@@ -1,4 +1,4 @@
-/* istanbul ignore file */
+/* node:coverage disable */
 
 const EventEmitter = require('events')
 const {lineSubscribe} = require('../helper')

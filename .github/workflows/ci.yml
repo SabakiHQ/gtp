@@ -25,4 +25,4 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - run: npx tap --allow-incomplete-coverage tests/spawn-windows.test.js
+      - run: node --test tests/spawn-windows.test.js

@@ -1,5 +1,7 @@
-const t = require('tap')
+const {test} = require('node:test')
+const assert = require('node:assert/strict')
 const fs = require('fs')
+const os = require('os')
 const path = require('path')
 const {spawnSync} = require('child_process')
 const {prepareSpawn} = require('..')
@@ -28,11 +30,13 @@ const payloads = [
   '"^& type nul > pwned4.txt ^&"',
 ]
 
-t.test(
+test(
   'batch files receive their arguments verbatim',
   {skip: process.platform !== 'win32' && 'Windows only'},
-  async (t) => {
-    let dir = t.testdir({'R&D 100% (x) !y!': {}})
+  (t) => {
+    let dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gtp-'))
+    t.after(() => fs.rmSync(dir, {recursive: true, force: true}))
+
     let echo = path.join(dir, 'echo-args.js')
     // Lets the old ^-escaping expand %FOO% through a variable named `FOO^`.
     let env = {...process.env, FOO: 'leaked', 'FOO^': 'leaked'}
@@ -45,6 +49,8 @@ t.test(
     let batches = []
 
     for (let folder of [dir, path.join(dir, 'R&D 100% (x) !y!')]) {
+      fs.mkdirSync(folder, {recursive: true})
+
       for (let [name, forward] of [
         ['forward.bat', '%*'],
         ['forward.cmd', '%*'],
@@ -65,7 +71,7 @@ t.test(
         })
         let result = spawnSync(command, args, {...options, encoding: 'utf8'})
 
-        t.equal(
+        assert.equal(
           result.stdout,
           JSON.stringify([payload]),
           `${path.relative(dir, batch)}: ${JSON.stringify(payload)}`,
@@ -73,7 +79,7 @@ t.test(
       }
     }
 
-    t.same(
+    assert.deepEqual(
       fs.readdirSync(dir).filter((file) => file.startsWith('pwned')),
       [],
       'no injected command ran',

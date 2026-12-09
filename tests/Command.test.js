@@ -1,50 +1,42 @@
-const t = require('tap')
+const {test} = require('node:test')
+const assert = require('node:assert/strict')
 const {Command} = require('..')
 
-t.test('should parse a simple command', (t) => {
-  t.same(Command.fromString('quit'), {
+test('should parse a simple command', () => {
+  assert.deepEqual(Command.fromString('quit'), {
     id: null,
     name: 'quit',
     args: [],
   })
-
-  t.end()
 })
 
-t.test('should parse a command with an id', (t) => {
-  t.same(Command.fromString('43 list_commands'), {
+test('should parse a command with an id', () => {
+  assert.deepEqual(Command.fromString('43 list_commands'), {
     id: 43,
     name: 'list_commands',
     args: [],
   })
-
-  t.end()
 })
 
-t.test('should not parse float as id', (t) => {
-  t.same(Command.fromString('43.3 list_commands'), {
+test('should not parse float as id', () => {
+  assert.deepEqual(Command.fromString('43.3 list_commands'), {
     id: null,
     name: '43.3',
     args: ['list_commands'],
   })
-
-  t.end()
 })
 
-t.test('should parse a command with some arguments', (t) => {
-  t.same(Command.fromString('play B    d4 "a comment"'), {
+test('should parse a command with some arguments', () => {
+  assert.deepEqual(Command.fromString('play B    d4 "a comment"'), {
     id: null,
     name: 'play',
     args: ['B', 'd4', '"a', 'comment"'],
   })
-
-  t.end()
 })
 
-t.test('should generate command with id and arguments', (t) => {
-  t.equal(
+test('should generate command with id and arguments', () => {
+  assert.equal(
     Command.toString({id: 54, name: 'genmove', args: ['B', 'white']}),
     '54 genmove B white',
   )
-  t.end()
 })
