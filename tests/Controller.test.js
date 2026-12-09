@@ -385,6 +385,27 @@ describe('engine process', () => {
     },
   )
 
+  it('should kill an engine that answers quit but keeps running', async (t) => {
+    let controller = new Controller(process.execPath, [
+      '-e',
+      `require('readline')
+        .createInterface({input: process.stdin})
+        .on('line', () => process.stdout.write('= \\n\\n'))
+      setInterval(() => {}, 1000)`,
+    ])
+
+    t.after(() => controller.kill())
+    await controller.sendCommand({name: 'name'})
+
+    let result = await Promise.race([
+      controller.stop(200),
+      new Promise((resolve) => setTimeout(resolve, 3000, 'pending')),
+    ])
+
+    assert.notEqual(result, 'pending')
+    assert.equal(controller.process, null)
+  })
+
   it('should work without a stderr pipe', async (t) => {
     let controller = new Controller(
       process.execPath,

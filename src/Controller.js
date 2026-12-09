@@ -131,9 +131,13 @@ class Controller extends EventEmitter {
     if (this.process == null) return
 
     return await new Promise(async (resolve) => {
-      this.once('stopped', resolve)
-
+      // Stays armed after quit is answered, in case the engine doesn't exit.
       let timeoutId = setTimeout(() => this.kill(), timeout)
+
+      this.once('stopped', (evt) => {
+        clearTimeout(timeoutId)
+        resolve(evt)
+      })
 
       try {
         let response = await this.sendCommand({name: 'quit'})
@@ -141,8 +145,6 @@ class Controller extends EventEmitter {
       } catch (err) {
         this.kill()
       }
-
-      clearTimeout(timeoutId)
     })
   }
 

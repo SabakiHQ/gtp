@@ -281,8 +281,8 @@ Spawns a process of the engine if necessary.
 
 - `timeout` `<number>` _(optional)_ - Default: `3000`
 
-Sends a `quit` command to the engine. If engine doesn't respond, it will be
-killed after `timeout` ms.
+Sends a `quit` command to the engine. If the engine hasn't exited after
+`timeout` ms, it will be killed.
 
 #### `async controller.kill()`
 
