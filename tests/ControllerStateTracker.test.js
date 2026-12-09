@@ -26,6 +26,23 @@ test('knowsCommand', async () => {
   assert.equal(await stateTracker.knowsCommand('version'), true)
 })
 
+test('knowsCommand without list_commands', async () => {
+  engine.command('list_commands', (_, out) => out.err('unknown command'))
+
+  assert.equal(await stateTracker.knowsCommand('undo'), false)
+
+  // sync() asks for undo before taking moves back.
+  let history = [
+    {name: 'play', args: ['B', 'D4']},
+    {name: 'play', args: ['W', 'E4']},
+  ]
+
+  await stateTracker.sync({history})
+  await stateTracker.sync({history: history.slice(0, 1)})
+
+  assert.deepEqual(stateTracker.state.history, history.slice(0, 1))
+})
+
 test('handle parallel syncing sequentially', async () => {
   await Promise.all([
     stateTracker.sync({komi: 8}),

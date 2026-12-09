@@ -129,7 +129,7 @@ class ControllerStateTracker {
       await this.controller.sendCommand({name: 'list_commands'})
     }
 
-    return this._commands.includes(commandName)
+    return this._commands != null && this._commands.includes(commandName)
   }
 
   async _addToQueue(item) {
