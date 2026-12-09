@@ -108,7 +108,7 @@ class ControllerStateTracker {
                 })
               })
 
-          if (vertex !== 'RESIGN') {
+          if (vertex != null && vertex !== 'RESIGN') {
             this.state.history.push({name: 'play', args: [color, vertex]})
           }
         } else if (command.name === 'undo') {
@@ -129,7 +129,7 @@ class ControllerStateTracker {
       await this.controller.sendCommand({name: 'list_commands'})
     }
 
-    return this._commands.includes(commandName)
+    return this._commands != null && this._commands.includes(commandName)
   }
 
   async _addToQueue(item) {

@@ -4,12 +4,10 @@ exports.fromString = function (input) {
     return {id: null, content: '', error: false}
 
   let error = input[0] !== '='
-  let hasId = input.length >= 2 && input[1].match(/\d/) != null
+  let match = input.match(/^.(\d+)(?=\s|$)/)
+  let id = match != null ? +match[1] : null
 
-  input = input.slice(1)
-  let id = hasId ? +input.split(/\s/)[0] : null
-
-  if (hasId && !isNaN(id)) input = input.slice((id + '').length)
+  input = input.slice(match != null ? match[0].length : 1)
   return {id, content: input.trim(), error}
 }
 

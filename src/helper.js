@@ -15,12 +15,20 @@ exports.lineSubscribe = function (readable, subscriber) {
 
     if (newlineIndex >= 0) {
       let lines = buffer.slice(0, newlineIndex).split('\n')
-
-      for (let line of lines) {
-        subscriber(line)
-      }
+      let errors = []
 
       buffer = buffer.slice(newlineIndex + 1)
+
+      // A subscriber that throws still leaves the other lines to deliver.
+      for (let line of lines) {
+        try {
+          subscriber(line)
+        } catch (err) {
+          errors.push(err)
+        }
+      }
+
+      if (errors.length > 0) throw errors[0]
     }
   }
 

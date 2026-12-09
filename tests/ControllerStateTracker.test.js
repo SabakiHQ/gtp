@@ -4,14 +4,15 @@ const {PassThrough} = require('stream')
 const createTestEngine = require('./engines/testEngine')
 const {ControllerStateTracker} = require('..')
 
-let stateTracker, sent
+let engine, stateTracker, sent
 
 beforeEach(() => {
   let input = new PassThrough().on('data', (chunk) => (sent += chunk))
   let output = new PassThrough()
 
   sent = ''
-  createTestEngine().start({input, output})
+  engine = createTestEngine()
+  engine.start({input, output})
   stateTracker = ControllerStateTracker.fromStreamController(input, output)
 })
 
@@ -23,6 +24,23 @@ test('knowsCommand', async () => {
   assert.equal(await stateTracker.knowsCommand('sdlfkj'), false)
   assert.equal(await stateTracker.knowsCommand('list_commands'), true)
   assert.equal(await stateTracker.knowsCommand('version'), true)
+})
+
+test('knowsCommand without list_commands', async () => {
+  engine.command('list_commands', (_, out) => out.err('unknown command'))
+
+  assert.equal(await stateTracker.knowsCommand('undo'), false)
+
+  // sync() asks for undo before taking moves back.
+  let history = [
+    {name: 'play', args: ['B', 'D4']},
+    {name: 'play', args: ['W', 'E4']},
+  ]
+
+  await stateTracker.sync({history})
+  await stateTracker.sync({history: history.slice(0, 1)})
+
+  assert.deepEqual(stateTracker.state.history, history.slice(0, 1))
 })
 
 test('handle parallel syncing sequentially', async () => {
@@ -166,6 +184,29 @@ describe('sync history state', () => {
     })
 
     assert.deepEqual(stateTracker.state.history, history)
+  })
+
+  it('ignores a genmove_analyze that produced no move', async () => {
+    let history = [
+      {name: 'play', args: ['B', 'Q16']},
+      {name: 'play', args: ['W', 'D16']},
+    ]
+
+    await stateTracker.sync({history})
+
+    let response = await stateTracker.controller.sendCommand({
+      name: 'genmove_analyze',
+      args: ['B'],
+    })
+    await new Promise(setImmediate)
+
+    assert.equal(response.error, true)
+    assert.deepEqual(stateTracker.state.history, history)
+
+    // The engine is still where it was, so there is nothing to send.
+    sent = ''
+    await stateTracker.sync({history})
+    assert.equal(sent, '')
   })
 
   it('push history', async () => {
