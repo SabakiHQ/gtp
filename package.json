@@ -8,7 +8,8 @@
   ],
   "scripts": {
     "test": "tap --allow-incomplete-coverage tests/*.test.js",
-    "format": "prettier **/*.{js,md} --write",
+    "format": "prettier \"**/*.{js,md}\" --write",
+    "format-check": "prettier \"**/*.{js,md}\" --check",
     "format-watch": "onchange \"**/*.{js,md}\" -- prettier --write {{changed}}"
   },
   "repository": {

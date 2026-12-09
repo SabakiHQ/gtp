@@ -25,13 +25,13 @@ const payloads = [
   '" & type nul > pwned1.txt & "',
   '\\" & type nul > pwned2.txt & \\"',
   '^" & type nul > pwned3.txt & ^"',
-  '"^& type nul > pwned4.txt ^&"'
+  '"^& type nul > pwned4.txt ^&"',
 ]
 
 t.test(
   'batch files receive their arguments verbatim',
   {skip: process.platform !== 'win32' && 'Windows only'},
-  async t => {
+  async (t) => {
     let dir = t.testdir({'R&D 100% (x) !y!': {}})
     let echo = path.join(dir, 'echo-args.js')
     // Lets the old ^-escaping expand %FOO% through a variable named `FOO^`.
@@ -39,7 +39,7 @@ t.test(
 
     fs.writeFileSync(
       echo,
-      'process.stdout.write(JSON.stringify(process.argv.slice(2)))'
+      'process.stdout.write(JSON.stringify(process.argv.slice(2)))',
     )
 
     let batches = []
@@ -48,7 +48,7 @@ t.test(
       for (let [name, forward] of [
         ['forward.bat', '%*'],
         ['forward.cmd', '%*'],
-        ['quoted.bat', '"%~1"']
+        ['quoted.bat', '"%~1"'],
       ]) {
         let file = path.join(folder, name)
 
@@ -61,22 +61,22 @@ t.test(
       for (let payload of payloads) {
         let {command, args, options} = prepareSpawn(batch, [payload], {
           cwd: dir,
-          env
+          env,
         })
         let result = spawnSync(command, args, {...options, encoding: 'utf8'})
 
         t.equal(
           result.stdout,
           JSON.stringify([payload]),
-          `${path.relative(dir, batch)}: ${JSON.stringify(payload)}`
+          `${path.relative(dir, batch)}: ${JSON.stringify(payload)}`,
         )
       }
     }
 
     t.same(
-      fs.readdirSync(dir).filter(file => file.startsWith('pwned')),
+      fs.readdirSync(dir).filter((file) => file.startsWith('pwned')),
       [],
-      'no injected command ran'
+      'no injected command ran',
     )
-  }
+  },
 )

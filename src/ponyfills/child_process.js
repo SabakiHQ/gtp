@@ -12,7 +12,7 @@ module.exports = (() => {
 
     return {
       spawn: throwErr,
-      exec: throwErr
+      exec: throwErr,
     }
   }
 })()

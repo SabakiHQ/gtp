@@ -39,7 +39,7 @@ async function main() {
   await leela.stop()
 }
 
-main().catch(err => console.log(`Error: ${err}`))
+main().catch((err) => console.log(`Error: ${err}`))
 ```
 
 ### Engine Usage

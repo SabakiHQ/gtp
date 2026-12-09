@@ -1,4 +1,4 @@
-exports.fromString = function(input) {
+exports.fromString = function (input) {
   input = input.replace(/\t/g, ' ').trim()
   if (input.length === 0 || !'=?'.includes(input[0]))
     return {id: null, content: '', error: false}
@@ -13,7 +13,7 @@ exports.fromString = function(input) {
   return {id, content: input.trim(), error}
 }
 
-exports.toString = function({id = null, content, error = false}) {
+exports.toString = function ({id = null, content, error = false}) {
   return `${error ? '?' : '='}${id != null ? id : ''} ${
     content ? content : ''
   }`.trim()

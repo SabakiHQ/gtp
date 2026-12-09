@@ -1,50 +1,50 @@
 const t = require('tap')
 const {Command} = require('..')
 
-t.test('should parse a simple command', t => {
+t.test('should parse a simple command', (t) => {
   t.same(Command.fromString('quit'), {
     id: null,
     name: 'quit',
-    args: []
+    args: [],
   })
 
   t.end()
 })
 
-t.test('should parse a command with an id', t => {
+t.test('should parse a command with an id', (t) => {
   t.same(Command.fromString('43 list_commands'), {
     id: 43,
     name: 'list_commands',
-    args: []
+    args: [],
   })
 
   t.end()
 })
 
-t.test('should not parse float as id', t => {
+t.test('should not parse float as id', (t) => {
   t.same(Command.fromString('43.3 list_commands'), {
     id: null,
     name: '43.3',
-    args: ['list_commands']
+    args: ['list_commands'],
   })
 
   t.end()
 })
 
-t.test('should parse a command with some arguments', t => {
+t.test('should parse a command with some arguments', (t) => {
   t.same(Command.fromString('play B    d4 "a comment"'), {
     id: null,
     name: 'play',
-    args: ['B', 'd4', '"a', 'comment"']
+    args: ['B', 'd4', '"a', 'comment"'],
   })
 
   t.end()
 })
 
-t.test('should generate command with id and arguments', t => {
+t.test('should generate command with id and arguments', (t) => {
   t.equal(
     Command.toString({id: 54, name: 'genmove', args: ['B', 'white']}),
-    '54 genmove B white'
+    '54 genmove B white',
   )
   t.end()
 })

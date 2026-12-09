@@ -19,7 +19,7 @@ function assertNoLineBreaks(arg) {
   // cmd.exe treats line breaks as command separators and can't escape them.
   if (lineBreakRegExp.test(arg)) {
     throw new TypeError(
-      'The command and its arguments cannot contain line breaks when executed through cmd.exe'
+      'The command and its arguments cannot contain line breaks when executed through cmd.exe',
     )
   }
 }
@@ -79,7 +79,7 @@ function prepareSpawn(
   command,
   args = [],
   options = {},
-  platform = process.platform
+  platform = process.platform,
 ) {
   // With shell: true, Node runs the batch file itself.
   if (platform !== 'win32' || options.shell || !isBatchFile(command)) {
@@ -96,7 +96,7 @@ function prepareSpawn(
     command: process.env.comspec || 'cmd.exe',
     // /e:on for the %cd:~,% trick, /v:off so !VAR! isn't expanded.
     args: ['/d', '/e:on', '/v:off', '/s', '/c', `"${shellCommand}"`],
-    options: {...options, windowsVerbatimArguments: true}
+    options: {...options, windowsVerbatimArguments: true},
   }
 }
 

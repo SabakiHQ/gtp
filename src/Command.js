@@ -1,4 +1,4 @@
-exports.fromString = function(input) {
+exports.fromString = function (input) {
   input = input.replace(/#.*?$/, '').trim()
 
   let inputs = input.split(/\s+/)
@@ -11,6 +11,6 @@ exports.fromString = function(input) {
   return {id, name, args}
 }
 
-exports.toString = function({id = null, name, args = []}) {
+exports.toString = function ({id = null, name, args = []}) {
   return `${id != null ? id : ''} ${name} ${args.join(' ')}`.trim()
 }

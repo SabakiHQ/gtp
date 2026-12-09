@@ -23,7 +23,7 @@ for (let commandName of [
   'komi',
   'time_settings',
   'set_free_handicap',
-  'loadsgf'
+  'loadsgf',
 ]) {
   if (commandName == null) continue
   testEngine.command(commandName, (_, out) => out.send())
@@ -31,7 +31,7 @@ for (let commandName of [
 
 testEngine.command('enableundo', (command, out) => {
   testEngine.command('undo', (_, out) =>
-    command.args[0] === 'error' ? out.err('cannot undo') : out.send()
+    command.args[0] === 'error' ? out.err('cannot undo') : out.send(),
   )
 
   out.send('undo command enabled')
@@ -53,7 +53,7 @@ for (let commandName of ['genmove_analyze', 'test-genmove_analyze']) {
 
     for (let i = 0; i < 3; i++) {
       out.write('info move\n')
-      await new Promise(resolve => setTimeout(resolve, 500))
+      await new Promise((resolve) => setTimeout(resolve, 500))
     }
 
     out.send(`play ${getRandomVertex()}`)
@@ -64,7 +64,9 @@ for (let commandName of ['fixed_handicap', 'place_free_handicap']) {
   testEngine.command(commandName, async (command, out) => {
     if (command.args.length === 0) return out.err('not enough arguments')
 
-    out.send([...Array(+command.args[0])].map(_ => getRandomVertex()).join(' '))
+    out.send(
+      [...Array(+command.args[0])].map((_) => getRandomVertex()).join(' '),
+    )
   })
 }
 
@@ -88,7 +90,7 @@ testEngine.command('writethrow', (_, out) => {
 
 testEngine.command('async', async (_, out) => {
   out.write('look at me!\n')
-  await new Promise(resolve => setTimeout(resolve, 1000))
+  await new Promise((resolve) => setTimeout(resolve, 1000))
   out.write('async and no end')
 })
 

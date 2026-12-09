@@ -15,11 +15,11 @@ class StreamController extends EventEmitter {
     this.input = input
     this.output = output
 
-    this.output.on('close', evt => {
+    this.output.on('close', (evt) => {
       this._unlimitedEmitter.emit('output-close', evt)
     })
 
-    this._unsubscribe = lineSubscribe(output, line => {
+    this._unsubscribe = lineSubscribe(output, (line) => {
       if (this.commands.length > 0) {
         let end = line === ''
         let {_internalId} = this.commands[0]
@@ -85,7 +85,7 @@ class StreamController extends EventEmitter {
           resolve(response)
           this.emit('response-received', {
             command,
-            response
+            response,
           })
         }
       })
@@ -101,11 +101,11 @@ class StreamController extends EventEmitter {
 
     this.emit('command-sent', {
       command,
-      subscribe: f => {
+      subscribe: (f) => {
         let g = subscriber
-        subscriber = x => (g(x), f(x))
+        subscriber = (x) => (g(x), f(x))
       },
-      getResponse: () => promise
+      getResponse: () => promise,
     })
 
     return promise

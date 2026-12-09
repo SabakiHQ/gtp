@@ -16,7 +16,7 @@ module.exports = class Engine extends EventEmitter {
       quit: (_, out) => {
         out.end()
         this.stop()
-      }
+      },
     }
 
     this.commands = []
@@ -40,8 +40,8 @@ module.exports = class Engine extends EventEmitter {
         Response.toString({
           id: command.id,
           error: true,
-          content: 'unknown command'
-        })
+          content: 'unknown command',
+        }),
       )
       output.write('\n\n')
 
@@ -107,13 +107,13 @@ module.exports = class Engine extends EventEmitter {
             ended = true
             resolve(true)
           }
-        }
+        },
       })
 
       if (result instanceof Promise) {
         result.then(end).catch(reject)
       }
-    }).catch(err => {
+    }).catch((err) => {
       console.error(err)
 
       if (!written) {
@@ -143,7 +143,7 @@ module.exports = class Engine extends EventEmitter {
 
     this._lineReader = readline.createInterface({input, output, prompt: ''})
 
-    this._lineReader.on('line', line => {
+    this._lineReader.on('line', (line) => {
       line = line.replace(/#.*?$/, '').trim()
 
       if (line.trim() === '') return
