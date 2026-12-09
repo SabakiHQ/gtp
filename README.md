@@ -182,6 +182,9 @@ properties:
 - `response` [`<Response>`](#response) - The partial response until now,
   including the incoming line with all the previous lines.
 
+The returned promise is rejected if the command cannot be written or the output
+closes before the response is complete.
+
 #### `streamController.close()`
 
 Cleans up listeners.
@@ -199,6 +202,11 @@ Use this class to spawn GTP engine processes and control them over `stdin` and
 - `args` `<String[]>` _(optional)_
 - `spawnOptions` `<Object>` _(optional)_ - See
   [Node.js documentation](https://nodejs.org/api/child_process.html#child_process_child_process_spawn_command_args_options).
+  If you set `stdio`, keep stdin and stdout as pipes. Without a stderr pipe
+  there are no `stderr` events.
+
+On Windows, `path` can be a `.bat` or `.cmd` file. It is run through `cmd.exe`
+with its arguments passed on literally, see [`prepareSpawn`](#preparespawn).
 
 #### Event: `started`
 
@@ -215,7 +223,8 @@ emitted with an `error` instead.
     or `null`.
   - `error` `<Error>` - The reason the process could not be spawned (e.g.
     `ENOENT` for a path that does not exist, `EACCES` for a file that is not
-    executable), or `null` if the process ran.
+    executable, a `TypeError` for arguments that are not allowed), or `null` if
+    the process ran.
 
 This event is emitted after the engine process ends, and also when spawning it
 failed outright, so it is always safe to use as the signal that the controller
@@ -236,7 +245,7 @@ at least one listener is attached; the same error is always reported on
   - `content` `<String>`
 
 This event is emitted when the engine process finishes printing a line on
-stderr.
+stderr, and for what it printed last if that had no line break.
 
 #### Event: `command-sent`
 
@@ -275,7 +284,8 @@ or not.
 
 #### `controller.start()`
 
-Spawns a process of the engine if necessary.
+Spawns a process of the engine if necessary. This never throws: if the process
+cannot be spawned, `stopped` is emitted with the `error`.
 
 #### `async controller.stop([timeout])`
 
@@ -286,12 +296,38 @@ Sends a `quit` command to the engine. If the engine hasn't exited after
 
 #### `async controller.kill()`
 
-Kills the engine process.
+Kills the engine process. On Windows, an engine behind a batch file or a shell
+is killed together with the `cmd.exe` in front of it.
 
 #### `async controller.sendCommand(command[, subscriber])`
 
 See
 [corresponding function in `StreamController`](#async-streamcontrollersendcommandcommand-subscriber).
+Starts the engine first if necessary, and is rejected if that fails or the
+engine stops before it has answered.
+
+---
+
+### `prepareSpawn`
+
+#### `prepareSpawn(command[, args[, options]])`
+
+- `command` `<String>`
+- `args` `<String[]>` _(optional)_
+- `options` `<Object>` _(optional)_
+
+Returns the `{command, args, options}` to pass to
+[`child_process.spawn()`](https://nodejs.org/api/child_process.html#child_process_child_process_spawn_command_args_options)
+in order to run `command`. [`Controller`](#controller) does this for you; use it
+if you spawn engines yourself and hand their streams to a
+[`StreamController`](#streamcontroller).
+
+They are returned as they are, except on Windows for a `.bat` or `.cmd` file
+without the `shell` option. Node.js refuses to spawn those directly, so the
+result runs the file through `cmd.exe`, with the arguments quoted so that they
+reach the batch file literally (no `%VAR%` expansion, no way for an argument to
+run commands). Throws a `TypeError` if the command or an argument contains a
+line break, which `cmd.exe` cannot pass on.
 
 ---
 
@@ -355,12 +391,14 @@ controller of the engine that we're tracking the state of.
 
 Returns a boolean whether the engine supports the given command.
 
-#### `async stateTracker.queueCommand(command)`
+#### `async stateTracker.queueCommand(command[, subscriber])`
 
 - `command` [`<Command>`](#command)
+- `subscriber` `<Function>` _(optional)_
 
 Sends the given command to the engine after all ongoing syncs have finished and
-returns the response.
+returns the response. The arguments are the ones of
+[`controller.sendCommand()`](#async-streamcontrollersendcommandcommand-subscriber).
 
 #### `async stateTracker.sync(state)`
 
@@ -387,6 +425,7 @@ The following GTP commands have a default implementation:
 - `protocol_version`
 - `name`
 - `version`
+- `known_command`
 - `list_commands`
 - `quit`
 
@@ -467,4 +506,6 @@ Starts listening to commands.
 
 #### `engine.stop()`
 
-Stops listening.
+Stops listening. An engine on `process.stdin` and `process.stdout` (the default)
+also exits, once its output has been written. This is what the `quit` command
+does.
