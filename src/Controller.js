@@ -121,7 +121,9 @@ class Controller extends EventEmitter {
     return await new Promise((resolve) => {
       this.once('stopped', resolve)
 
-      this.process.kill()
+      // A process that failed to spawn has no pid, and kill() would signal the
+      // caller's own process group. Its 'stopped' is already on the way.
+      if (this.process.pid != null) this.process.kill()
     })
   }
 

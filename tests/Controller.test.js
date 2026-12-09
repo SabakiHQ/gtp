@@ -1,5 +1,6 @@
 const {describe, it, beforeEach, afterEach} = require('node:test')
 const assert = require('node:assert/strict')
+const {spawn} = require('child_process')
 const {join} = require('path')
 const {Controller} = require('..')
 
@@ -356,6 +357,34 @@ describe('spawn failures', () => {
 })
 
 describe('engine process', () => {
+  it(
+    'should not signal its own process group when killed during a failed spawn',
+    {skip: windows && 'POSIX only'},
+    async () => {
+      // Until its 'error' event, a ChildProcess that failed to spawn has no
+      // pid, and kill() on it reaches kill(0, SIGTERM): every process in the
+      // caller's group. Runs in a child with a group of its own.
+      let script = `
+        const {Controller} = require(${JSON.stringify(join(__dirname, '..'))})
+        let controller = new Controller('/does/not/exist')
+
+        process.on('SIGTERM', () => console.log('SIGTERM'))
+        controller.start()
+        controller.kill().then(() => setTimeout(() => console.log('done'), 200))
+      `
+      let child = spawn(process.execPath, ['-e', script], {
+        detached: true,
+        stdio: ['ignore', 'pipe', 'inherit'],
+      })
+      let output = ''
+
+      child.stdout.on('data', (chunk) => (output += chunk))
+      await new Promise((resolve) => child.once('close', resolve))
+
+      assert.equal(output, 'done\n')
+    },
+  )
+
   it('should not throw when writing to an engine that has just died', async () => {
     let controller = new Controller(process.execPath, ['-e', 'process.exit(3)'])
     controller.start()
