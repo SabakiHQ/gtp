@@ -1,5 +1,7 @@
-const t = require('tap')
+const {test} = require('node:test')
+const assert = require('node:assert/strict')
 const fs = require('fs')
+const os = require('os')
 const path = require('path')
 const {spawnSync} = require('child_process')
 const {prepareSpawn} = require('..')
@@ -25,30 +27,34 @@ const payloads = [
   '" & type nul > pwned1.txt & "',
   '\\" & type nul > pwned2.txt & \\"',
   '^" & type nul > pwned3.txt & ^"',
-  '"^& type nul > pwned4.txt ^&"'
+  '"^& type nul > pwned4.txt ^&"',
 ]
 
-t.test(
+test(
   'batch files receive their arguments verbatim',
   {skip: process.platform !== 'win32' && 'Windows only'},
-  async t => {
-    let dir = t.testdir({'R&D 100% (x) !y!': {}})
+  (t) => {
+    let dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gtp-'))
+    t.after(() => fs.rmSync(dir, {recursive: true, force: true}))
+
     let echo = path.join(dir, 'echo-args.js')
     // Lets the old ^-escaping expand %FOO% through a variable named `FOO^`.
     let env = {...process.env, FOO: 'leaked', 'FOO^': 'leaked'}
 
     fs.writeFileSync(
       echo,
-      'process.stdout.write(JSON.stringify(process.argv.slice(2)))'
+      'process.stdout.write(JSON.stringify(process.argv.slice(2)))',
     )
 
     let batches = []
 
     for (let folder of [dir, path.join(dir, 'R&D 100% (x) !y!')]) {
+      fs.mkdirSync(folder, {recursive: true})
+
       for (let [name, forward] of [
         ['forward.bat', '%*'],
         ['forward.cmd', '%*'],
-        ['quoted.bat', '"%~1"']
+        ['quoted.bat', '"%~1"'],
       ]) {
         let file = path.join(folder, name)
 
@@ -61,22 +67,22 @@ t.test(
       for (let payload of payloads) {
         let {command, args, options} = prepareSpawn(batch, [payload], {
           cwd: dir,
-          env
+          env,
         })
         let result = spawnSync(command, args, {...options, encoding: 'utf8'})
 
-        t.equal(
+        assert.equal(
           result.stdout,
           JSON.stringify([payload]),
-          `${path.relative(dir, batch)}: ${JSON.stringify(payload)}`
+          `${path.relative(dir, batch)}: ${JSON.stringify(payload)}`,
         )
       }
     }
 
-    t.same(
-      fs.readdirSync(dir).filter(file => file.startsWith('pwned')),
+    assert.deepEqual(
+      fs.readdirSync(dir).filter((file) => file.startsWith('pwned')),
       [],
-      'no injected command ran'
+      'no injected command ran',
     )
-  }
+  },
 )

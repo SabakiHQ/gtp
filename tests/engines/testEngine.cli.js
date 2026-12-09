@@ -1,3 +1,3 @@
-const testEngine = require('./testEngine')
+const createTestEngine = require('./testEngine')
 
-testEngine.start()
+createTestEngine().start()

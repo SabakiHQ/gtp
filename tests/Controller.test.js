@@ -1,71 +1,74 @@
-const t = require('tap')
+const {describe, it, beforeEach, afterEach} = require('node:test')
+const assert = require('node:assert/strict')
 const {join} = require('path')
 const {Controller} = require('..')
 
-t.setTimeout(60000)
+describe('sendCommand', () => {
+  let controller
 
-t.beforeEach(async t => {
-  t.context.controller = new Controller('node', [
-    join(__dirname, 'engines', 'testEngine.cli.js')
-  ])
-  t.context.controller.start()
-})
+  beforeEach(() => {
+    controller = new Controller('node', [
+      join(__dirname, 'engines', 'testEngine.cli.js'),
+    ])
+    controller.start()
+  })
 
-t.afterEach(async t => {
-  await t.context.controller.stop()
-})
+  afterEach(async () => {
+    await controller.stop()
+  })
 
-t.test('sendCommand', async t => {
-  t.test('should be able to send a simple command', async t => {
-    let response = await t.context.controller.sendCommand({id: 5, name: 'name'})
+  it('should be able to send a simple command', async () => {
+    let response = await controller.sendCommand({id: 5, name: 'name'})
 
-    t.same(response, {
+    assert.deepEqual(response, {
       id: 5,
       content: 'Test Engine',
-      error: false
+      error: false,
     })
   })
 
-  t.test('should be able to handle empty commands gracefully', async t => {
-    let response = await t.context.controller.sendCommand({name: '   \t'})
+  it('should be able to handle empty commands gracefully', async () => {
+    let response = await controller.sendCommand({name: '   \t'})
 
-    t.same(response, {
+    assert.deepEqual(response, {
       id: null,
       content: '',
-      error: false
+      error: false,
     })
   })
 
-  t.test('should be able to handle error responses', async t => {
-    let response = await t.context.controller.sendCommand({name: 'erring'})
+  it('should be able to handle error responses', async () => {
+    let response = await controller.sendCommand({name: 'erring'})
 
-    t.same(response, {
+    assert.deepEqual(response, {
       id: null,
       content: 'error!',
-      error: true
+      error: true,
     })
   })
 
-  t.test('should be able to handle unexpected error responses', async t => {
-    let response = await t.context.controller.sendCommand({name: 'throw'})
+  it('should be able to handle unexpected error responses', async () => {
+    let response = await controller.sendCommand({name: 'throw'})
 
-    t.same(response, {
+    assert.deepEqual(response, {
       id: null,
       content: 'internal error',
-      error: true
+      error: true,
     })
   })
 
-  t.test('should be able to subscribe to lines', async t => {
-    let counter = 0
+  it('should be able to subscribe to lines', async () => {
     let command = {name: 'async', args: []}
+    let events = []
 
-    let expectedEvents = [
+    await controller.sendCommand({name: 'async'}, (evt) => events.push(evt))
+
+    assert.deepEqual(events, [
       {
         line: '= look at me!',
         end: false,
         command,
-        response: {id: null, content: 'look at me!', error: false}
+        response: {id: null, content: 'look at me!', error: false},
       },
       {
         line: 'async and no end',
@@ -74,8 +77,8 @@ t.test('sendCommand', async t => {
         response: {
           id: null,
           content: 'look at me!\nasync and no end',
-          error: false
-        }
+          error: false,
+        },
       },
       {
         line: '',
@@ -84,124 +87,125 @@ t.test('sendCommand', async t => {
         response: {
           id: null,
           content: 'look at me!\nasync and no end',
-          error: false
-        }
-      }
-    ]
-
-    await t.context.controller.sendCommand({name: 'async'}, evt => {
-      t.same(evt, expectedEvents[counter])
-      counter++
-    })
+          error: false,
+        },
+      },
+    ])
   })
 
-  t.test('should be able to handle multiple commands in parallel', async t => {
+  it('should be able to handle multiple commands in parallel', async () => {
     let responses = await Promise.all([
-      t.context.controller.sendCommand({name: 'delay'}),
-      t.context.controller.sendCommand({name: 'multiline'}),
-      t.context.controller.sendCommand({name: 'version'})
+      controller.sendCommand({name: 'delay'}),
+      controller.sendCommand({name: 'multiline'}),
+      controller.sendCommand({name: 'version'}),
     ])
 
-    t.same(responses, [
+    assert.deepEqual(responses, [
       {
         id: null,
         content: 'ok',
-        error: false
+        error: false,
       },
       {
         id: null,
         content: 'multi\nline',
-        error: false
+        error: false,
       },
       {
         id: null,
         content: '0.1',
-        error: false
-      }
+        error: false,
+      },
     ])
   })
 
-  t.test('should emit command-sent event', t => {
+  it('should emit command-sent event', async () => {
     let counter = 0
+    let sent = new Promise((resolve) => {
+      controller.once('command-sent', (evt) => {
+        evt.subscribe(() => counter++)
+        resolve(evt)
+      })
+    })
 
-    t.context.controller.once('command-sent', async evt => {
-      evt.subscribe(evt => counter++)
-      t.same(evt.command, {name: 'async', args: []})
+    controller.sendCommand({name: 'async'}, () => counter++)
 
-      let response = await evt.getResponse()
-      t.same(response, {
+    let evt = await sent
+    assert.deepEqual(evt.command, {name: 'async', args: []})
+
+    let response = await evt.getResponse()
+    assert.deepEqual(response, {
+      id: null,
+      content: 'look at me!\nasync and no end',
+      error: false,
+    })
+
+    assert.equal(counter, 6)
+  })
+
+  it('should emit response-receive event', async () => {
+    let received = new Promise((resolve) =>
+      controller.once('response-received', resolve),
+    )
+
+    controller.sendCommand({name: 'async'})
+
+    assert.deepEqual(await received, {
+      command: {name: 'async', args: []},
+      response: {
         id: null,
         content: 'look at me!\nasync and no end',
-        error: false
-      })
-
-      t.equal(counter, 6)
-      t.end()
+        error: false,
+      },
     })
-
-    t.context.controller.sendCommand({name: 'async'}, evt => counter++)
   })
 
-  t.test('should emit response-receive event', t => {
-    t.context.controller.once('response-received', evt => {
-      t.same(evt, {
-        command: {name: 'async', args: []},
-        response: {
-          id: null,
-          content: 'look at me!\nasync and no end',
-          error: false
-        }
-      })
-      t.end()
-    })
+  it('should kill engine when it is not responding on stop', async () => {
+    let response = assert.rejects(controller.sendCommand({name: 'delay'}))
+    assert.ok(controller.busy)
 
-    t.context.controller.sendCommand({name: 'async'})
+    await controller.kill()
+    assert.equal(controller.process, null)
+
+    await response
   })
 
-  t.test('should kill engine when it is not responding on stop', async t => {
-    t.rejects(t.context.controller.sendCommand({name: 'delay'}))
-    t.ok(t.context.controller.busy)
-
-    await t.context.controller.kill()
-    t.equal(t.context.controller.process, null)
-  })
-
-  t.test('should ignore engine output lines outside responses', async t => {
-    let response1 = await t.context.controller.sendCommand({
+  it('should ignore engine output lines outside responses', async () => {
+    let response1 = await controller.sendCommand({
       name: 'invalid',
-      args: ['before']
+      args: ['before'],
     })
-    t.equal(response1.content, 'ok')
+    assert.equal(response1.content, 'ok')
 
-    let response2 = await t.context.controller.sendCommand({
+    let response2 = await controller.sendCommand({
       name: 'invalid',
-      args: ['after']
+      args: ['after'],
     })
-    t.equal(response2.content, 'ok')
+    assert.equal(response2.content, 'ok')
   })
 
-  t.test('should be able to send command after being stopped', async t => {
-    let response = await t.context.controller.sendCommand({name: 'name'})
+  it('should be able to send command after being stopped', async () => {
+    let response = await controller.sendCommand({name: 'name'})
 
-    t.same(response, {
+    assert.deepEqual(response, {
       id: null,
       content: 'Test Engine',
-      error: false
+      error: false,
     })
 
-    await t.context.controller.stop()
+    await controller.stop()
 
-    response = await t.context.controller.sendCommand({name: 'name'})
+    response = await controller.sendCommand({name: 'name'})
 
-    t.same(response, {
+    assert.deepEqual(response, {
       id: null,
       content: 'Test Engine',
-      error: false
+      error: false,
     })
   })
 })
 
-t.test('spawn failures', async t => {
+describe('spawn failures', () => {
   // Regression coverage for SabakiHQ/Sabaki#1083: a path that can't be spawned
   // used to leave an unhandled 'error' event on the child process, which throws
   // and takes down the caller instead of reporting anything. A failed spawn
@@ -211,24 +215,26 @@ t.test('spawn failures', async t => {
     {
       what: 'a path that does not exist',
       path: join(__dirname, 'engines', 'doesNotExist'),
-      codes: ['ENOENT']
+      codes: ['ENOENT'],
     },
     {
       what: 'a path that is a directory',
       path: join(__dirname, 'engines'),
-      codes: ['EACCES', 'EISDIR']
+      codes: ['EACCES', 'EISDIR'],
     },
     {
       what: 'a file that is not executable',
       path: join(__dirname, 'engines', 'testEngine.js'),
-      codes: ['EACCES']
-    }
+      codes: ['EACCES'],
+    },
   ]
 
   for (let {what, path, codes} of cases) {
-    t.test(`should report ${what} instead of throwing`, async t => {
+    it(`should report ${what} instead of throwing`, async () => {
       let controller = new Controller(path)
-      let stopped = new Promise(resolve => controller.once('stopped', resolve))
+      let stopped = new Promise((resolve) =>
+        controller.once('stopped', resolve),
+      )
       let started = false
 
       controller.once('started', () => (started = true))
@@ -236,26 +242,29 @@ t.test('spawn failures', async t => {
 
       let evt = await stopped
 
-      t.ok(codes.includes(evt.error.code), `should fail with ${evt.error.code}`)
-      t.equal(evt.code, null)
-      t.equal(evt.signal, null)
-      t.notOk(started, 'should not claim the engine started')
-      t.equal(controller.process, null, 'should release the process')
+      assert.ok(
+        codes.includes(evt.error.code),
+        `should fail with ${evt.error.code}`,
+      )
+      assert.equal(evt.code, null)
+      assert.equal(evt.signal, null)
+      assert.ok(!started, 'should not claim the engine started')
+      assert.equal(controller.process, null, 'should release the process')
     })
   }
 
-  t.test('should emit error when someone is listening', async t => {
+  it('should emit error when someone is listening', async () => {
     let controller = new Controller(join(__dirname, 'engines', 'doesNotExist'))
-    let error = new Promise(resolve => controller.once('error', resolve))
+    let error = new Promise((resolve) => controller.once('error', resolve))
 
     controller.start()
 
-    t.equal((await error).code, 'ENOENT')
+    assert.equal((await error).code, 'ENOENT')
   })
 
-  t.test('should be able to start again after a failed spawn', async t => {
+  it('should be able to start again after a failed spawn', async () => {
     let controller = new Controller(join(__dirname, 'engines', 'doesNotExist'))
-    let stopped = new Promise(resolve => controller.once('stopped', resolve))
+    let stopped = new Promise((resolve) => controller.once('stopped', resolve))
 
     controller.start()
     await stopped
@@ -264,46 +273,47 @@ t.test('spawn failures', async t => {
     controller.args = [join(__dirname, 'engines', 'testEngine.cli.js')]
 
     let response = await controller.sendCommand({name: 'name'})
-    t.equal(response.content, 'Test Engine')
+    assert.equal(response.content, 'Test Engine')
 
     await controller.stop()
   })
 
-  t.test('should report the exit code of an engine that quits', async t => {
+  it('should report the exit code of an engine that quits', async () => {
     let controller = new Controller('node', ['-e', 'process.exit(3)'])
-    let stopped = new Promise(resolve => controller.once('stopped', resolve))
+    let stopped = new Promise((resolve) => controller.once('stopped', resolve))
 
     controller.start()
     let evt = await stopped
 
-    t.equal(evt.code, 3)
-    t.equal(evt.error, null)
+    assert.equal(evt.code, 3)
+    assert.equal(evt.error, null)
   })
 
-  t.test('should report arguments cmd.exe would reject', async t => {
+  it('should report arguments cmd.exe would reject', async () => {
     // prepareSpawn() throws for line breaks in a Windows batch file's
     // arguments; that has to come through as a failed start, not a throw.
-    let rejection = new TypeError('line break')
-    let MockedController = t.mockRequire('../src/Controller.js', {
-      '../src/spawn.js': {
-        prepareSpawn() {
-          throw rejection
-        }
-      }
-    })
+    let controller = new Controller('C:\\e\\k.bat', ['a\nb'])
+    let error = new Promise((resolve) => controller.once('error', resolve))
+    let stopped = new Promise((resolve) => controller.once('stopped', resolve))
+    let platform = Object.getOwnPropertyDescriptor(process, 'platform')
 
-    let controller = new MockedController('C:\\e\\k.bat', ['a\nb'])
-    let error = new Promise(resolve => controller.once('error', resolve))
-    let stopped = new Promise(resolve => controller.once('stopped', resolve))
+    Object.defineProperty(process, 'platform', {...platform, value: 'win32'})
 
-    t.doesNotThrow(() => controller.start())
-    t.equal(await error, rejection)
+    try {
+      assert.doesNotThrow(() => controller.start())
+    } finally {
+      Object.defineProperty(process, 'platform', platform)
+    }
+
+    let rejection = await error
+    assert.ok(rejection instanceof TypeError)
+    assert.match(rejection.message, /line breaks/)
 
     let evt = await stopped
 
-    t.equal(evt.error, rejection)
-    t.equal(evt.code, null)
-    t.equal(evt.signal, null)
-    t.equal(controller.process, null, 'should not hold a process')
+    assert.equal(evt.error, rejection)
+    assert.equal(evt.code, null)
+    assert.equal(evt.signal, null)
+    assert.equal(controller.process, null, 'should not hold a process')
   })
 })

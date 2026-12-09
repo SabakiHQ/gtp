@@ -7,9 +7,9 @@
     "src"
   ],
   "scripts": {
-    "test": "tap --allow-incomplete-coverage tests/*.test.js",
-    "format": "prettier **/*.{js,md} --write",
-    "format-watch": "onchange \"**/*.{js,md}\" -- prettier --write {{changed}}"
+    "test": "node --test --test-timeout=60000 --experimental-test-coverage --test-coverage-include=\"src/**\" \"tests/*.test.js\"",
+    "format": "prettier \"**/*.{js,md}\" --write",
+    "format-check": "prettier \"**/*.{js,md}\" --check"
   },
   "repository": {
     "type": "git",
@@ -37,8 +37,6 @@
     "proseWrap": "always"
   },
   "devDependencies": {
-    "onchange": "^7.1.0",
-    "prettier": "^3.9.4",
-    "tap": "^21.7.4"
+    "prettier": "^3.9.4"
   }
 }

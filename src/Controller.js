@@ -45,7 +45,7 @@ class Controller extends EventEmitter {
 
     this.process = child
 
-    this._unsubscribeStderr = lineSubscribe(child.stderr, line => {
+    this._unsubscribeStderr = lineSubscribe(child.stderr, (line) => {
       this.emit('stderr', {content: line})
     })
 
@@ -65,7 +65,7 @@ class Controller extends EventEmitter {
 
     // A failed spawn emits 'error' and 'close' but never 'exit', so this is the
     // only chance to release the process and report why it never came up.
-    child.once('error', error => {
+    child.once('error', (error) => {
       if (this.listenerCount('error') > 0) this.emit('error', error)
       stopped({error})
     })
@@ -73,11 +73,11 @@ class Controller extends EventEmitter {
     child.once('exit', (code, signal) => stopped({code, signal}))
 
     this._streamController = new StreamController(child.stdin, child.stdout)
-    this._streamController.on('command-sent', evt =>
-      this.emit('command-sent', evt)
+    this._streamController.on('command-sent', (evt) =>
+      this.emit('command-sent', evt),
     )
-    this._streamController.on('response-received', evt =>
-      this.emit('response-received', evt)
+    this._streamController.on('response-received', (evt) =>
+      this.emit('response-received', evt),
     )
 
     child.once('spawn', () => this.emit('started'))
@@ -86,7 +86,7 @@ class Controller extends EventEmitter {
   async stop(timeout = 3000) {
     if (this.process == null) return
 
-    return await new Promise(async resolve => {
+    return await new Promise(async (resolve) => {
       this.once('stopped', resolve)
 
       let timeoutId = setTimeout(() => this.kill(), timeout)
@@ -105,7 +105,7 @@ class Controller extends EventEmitter {
   async kill() {
     if (this.process == null) return
 
-    return await new Promise(resolve => {
+    return await new Promise((resolve) => {
       this.once('stopped', resolve)
 
       this.process.kill()

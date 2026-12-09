@@ -6,14 +6,14 @@ const commandEquals = (cmd1, cmd2) =>
   cmd1.name === cmd2.name &&
   cmd1.args.length === cmd2.args.length &&
   cmd1.args.every(
-    (x, i) => normalizeVertex(x) === normalizeVertex(cmd2.args[i])
+    (x, i) => normalizeVertex(x) === normalizeVertex(cmd2.args[i]),
   )
 
 const getDefaultState = () => ({
   komi: null,
   boardsize: null,
   timeSettings: null,
-  history: []
+  history: [],
 })
 
 class ControllerStateTracker {
@@ -36,7 +36,7 @@ class ControllerStateTracker {
 
       let res = null
       let isGenmoveAnalyzeCommand = !!command.name.match(
-        /^(\w+-)?genmove_analyze$/
+        /^(\w+-)?genmove_analyze$/,
       )
 
       if (!isGenmoveAnalyzeCommand) {
@@ -50,7 +50,7 @@ class ControllerStateTracker {
 
       try {
         if (command.name === 'list_commands') {
-          this._commands = res.content.split('\n').map(x => x.trim())
+          this._commands = res.content.split('\n').map((x) => x.trim())
         } else if (command.name === 'boardsize' && command.args.length >= 1) {
           this.state.boardsize = Array(2).fill(+command.args[0])
           this.state.history = null
@@ -58,7 +58,7 @@ class ControllerStateTracker {
           command.name === 'rectangular_boardsize' &&
           command.args.length >= 2
         ) {
-          this.state.boardsize = command.args.slice(0, 2).map(x => +x)
+          this.state.boardsize = command.args.slice(0, 2).map((x) => +x)
           this.state.history = null
         } else if (command.name === 'clear_board') {
           this.state.history = []
@@ -71,15 +71,12 @@ class ControllerStateTracker {
           this.state.timeSettings = {
             mainTime: +command.args[0],
             byoyomiTime: +command.args[1],
-            byoyomiStones: +command.args[2]
+            byoyomiStones: +command.args[2],
           }
         } else if (
           ['fixed_handicap', 'place_free_handicap'].includes(command.name)
         ) {
-          let vertices = res.content
-            .trim()
-            .split(/\s+/)
-            .map(normalizeVertex)
+          let vertices = res.content.trim().split(/\s+/).map(normalizeVertex)
 
           this.state.history.push({name: 'set_free_handicap', args: vertices})
         } else if (command.name === 'set_free_handicap') {
@@ -100,7 +97,7 @@ class ControllerStateTracker {
             command.args[0].trim()[0].toUpperCase() === 'W' ? 'W' : 'B'
           let vertex = !isGenmoveAnalyzeCommand
             ? normalizeVertex(res.content)
-            : await new Promise(resolve => {
+            : await new Promise((resolve) => {
                 getResponse()
                   .then(() => resolve(null))
                   .catch(() => resolve(null))
@@ -139,7 +136,7 @@ class ControllerStateTracker {
     let id = this._counter++
 
     return await new Promise((resolve, reject) => {
-      this._queueItemFinishedEmitter.once(`item-finished-${id}`, evt => {
+      this._queueItemFinishedEmitter.once(`item-finished-${id}`, (evt) => {
         return evt.error != null ? reject(evt.error) : resolve(evt.result)
       })
 
@@ -186,7 +183,7 @@ class ControllerStateTracker {
     if (state.komi != null && state.komi !== this.state.komi) {
       let {error} = await controller.sendCommand({
         name: 'komi',
-        args: [`${state.komi}`]
+        args: [`${state.komi}`],
       })
       if (error) throw new Error('Komi is not supported by engine')
     }
@@ -203,12 +200,12 @@ class ControllerStateTracker {
         state.boardsize[0] === state.boardsize[1]
           ? {
               name: 'boardsize',
-              args: [`${state.boardsize[0]}`]
+              args: [`${state.boardsize[0]}`],
             }
           : {
               name: 'rectangular_boardsize',
-              args: state.boardsize.map(x => `${x}`)
-            }
+              args: state.boardsize.map((x) => `${x}`),
+            },
       )
 
       if (response.error)
@@ -231,8 +228,8 @@ class ControllerStateTracker {
         args: [
           `${state.timeSettings.mainTime}`,
           `${state.timeSettings.byoyomiTime}`,
-          `${state.timeSettings.byoyomiStones}`
-        ]
+          `${state.timeSettings.byoyomiStones}`,
+        ],
       })
       if (error) throw new Error('Time settings are not supported by engine')
     }
@@ -243,19 +240,19 @@ class ControllerStateTracker {
       let commands = [...state.history]
       let maxSharedHistoryLength = Math.min(
         (this.state.history || []).length,
-        commands.length
+        commands.length,
       )
       let sharedHistoryLength = Array(maxSharedHistoryLength + 1).findIndex(
         (_, i) =>
           i === maxSharedHistoryLength ||
-          !commandEquals(commands[i], this.state.history[i])
+          !commandEquals(commands[i], this.state.history[i]),
       )
       let undoLength = (this.state.history || []).length - sharedHistoryLength
-      let commandSuccessful = command =>
+      let commandSuccessful = (command) =>
         controller
           .sendCommand(command)
-          .then(res => !res.error)
-          .catch(_ => false)
+          .then((res) => !res.error)
+          .catch((_) => false)
 
       if (
         this.state.history != null &&
@@ -267,12 +264,12 @@ class ControllerStateTracker {
 
         let undoCommands = [
           ...Array(undoLength).fill({name: 'undo'}),
-          ...commands.slice(sharedHistoryLength)
+          ...commands.slice(sharedHistoryLength),
         ]
 
         let result = await Promise.all(undoCommands.map(commandSuccessful))
 
-        let success = result.every(x => x)
+        let success = result.every((x) => x)
         if (success) return
       }
 
@@ -282,7 +279,7 @@ class ControllerStateTracker {
 
       let result = await Promise.all(commands.map(commandSuccessful))
 
-      let success = result.every(x => x)
+      let success = result.every((x) => x)
       if (!success) {
         throw new Error('History cannot be replayed on engine')
       }

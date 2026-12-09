@@ -1,4 +1,4 @@
-/* istanbul ignore file */
+/* node:coverage disable */
 
 const EventEmitter = require('events')
 const {lineSubscribe} = require('../helper')
@@ -14,7 +14,7 @@ module.exports = (() => {
     createInterface({input}) {
       let lineReader = new EventEmitter()
 
-      this._unsubscribe = lineSubscribe(input, line => {
+      this._unsubscribe = lineSubscribe(input, (line) => {
         lineReader.emit('line', line)
       })
 
@@ -23,6 +23,6 @@ module.exports = (() => {
     close() {
       this._unsubscribe()
     },
-    prompt() {}
+    prompt() {},
   }
 })()

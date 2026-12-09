@@ -1,4 +1,4 @@
-/* istanbul ignore file */
+/* node:coverage disable */
 
 module.exports = (() => {
   try {
@@ -12,7 +12,7 @@ module.exports = (() => {
 
     return {
       spawn: throwErr,
-      exec: throwErr
+      exec: throwErr,
     }
   }
 })()

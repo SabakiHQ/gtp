@@ -1,8 +1,8 @@
-exports.normalizeVertex = vertex => vertex.trim().toUpperCase()
+exports.normalizeVertex = (vertex) => vertex.trim().toUpperCase()
 
-exports.lineSubscribe = function(readable, subscriber) {
+exports.lineSubscribe = function (readable, subscriber) {
   let buffer = ''
-  let listener = data => {
+  let listener = (data) => {
     buffer += data.toString().replace(/\r/g, '')
 
     let newlineIndex = buffer.lastIndexOf('\n')
