@@ -20,7 +20,7 @@ jobs:
       - run: npm run format-check
       - run: npm test
 
-  # Batch-file escaping can only be checked against a real cmd.exe.
+  # Batch files need a real cmd.exe.
   windows:
     runs-on: windows-latest
     steps:
@@ -29,4 +29,4 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - run: node --test tests/spawn-windows.test.js
+      - run: npm test
