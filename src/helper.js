@@ -2,8 +2,14 @@ exports.normalizeVertex = (vertex) => vertex.trim().toUpperCase()
 
 exports.lineSubscribe = function (readable, subscriber) {
   let buffer = ''
+  // Keeps characters intact that are split across chunks.
+  let decoder = new TextDecoder()
   let listener = (data) => {
-    buffer += data.toString().replace(/\r/g, '')
+    let text = ArrayBuffer.isView(data)
+      ? decoder.decode(data, {stream: true})
+      : `${data}`
+
+    buffer += text.replace(/\r/g, '')
 
     let newlineIndex = buffer.lastIndexOf('\n')
 
