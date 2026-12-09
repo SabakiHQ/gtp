@@ -45,6 +45,12 @@ class Controller extends EventEmitter {
 
     this.process = child
 
+    // Writing to an engine that has just died fails asynchronously with EPIPE.
+    // The death itself is reported through 'stopped'.
+    for (let stream of [child.stdin, child.stdout, child.stderr]) {
+      stream.on('error', () => {})
+    }
+
     this._unsubscribeStderr = lineSubscribe(child.stderr, (line) => {
       this.emit('stderr', {content: line})
     })

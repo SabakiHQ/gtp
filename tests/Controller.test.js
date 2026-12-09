@@ -317,3 +317,20 @@ describe('spawn failures', () => {
     assert.equal(controller.process, null, 'should not hold a process')
   })
 })
+
+describe('engine process', () => {
+  it('should not throw when writing to an engine that has just died', async () => {
+    let controller = new Controller(process.execPath, ['-e', 'process.exit(3)'])
+    controller.start()
+
+    // The engine is gone, but its exit has not been processed yet. The write
+    // then fails asynchronously with EPIPE on stdin, which used to be an
+    // unhandled 'error' event.
+    let until = Date.now() + 500
+    while (Date.now() < until) {}
+
+    await assert.rejects(controller.sendCommand({name: 'name'}), {
+      message: 'GTP engine output has stopped',
+    })
+  })
+})
