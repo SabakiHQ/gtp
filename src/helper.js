@@ -24,6 +24,21 @@ exports.lineSubscribe = function (readable, subscriber) {
     }
   }
 
+  // Delivers a last line that has no line break.
+  let flush = () => {
+    let rest = buffer + decoder.decode()
+
+    buffer = ''
+    if (rest !== '') subscriber(rest)
+  }
+
   readable.on('data', listener)
-  return () => readable.removeListener('data', listener)
+  readable.on('end', flush)
+
+  return ({flush: flushRest = false} = {}) => {
+    readable.removeListener('data', listener)
+    readable.removeListener('end', flush)
+
+    if (flushRest) flush()
+  }
 }

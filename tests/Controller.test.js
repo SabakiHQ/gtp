@@ -403,6 +403,22 @@ describe('engine process', () => {
     assert.equal(controller.process, null)
   })
 
+  it('should report a last stderr line without a line break', async () => {
+    // Often the one line that says why the engine gave up.
+    let controller = new Controller(process.execPath, [
+      '-e',
+      "process.stderr.write('reading config\\nfatal: no model'); process.exitCode = 1",
+    ])
+    let lines = []
+    let stopped = new Promise((resolve) => controller.once('stopped', resolve))
+
+    controller.on('stderr', ({content}) => lines.push(content))
+    controller.start()
+
+    assert.equal((await stopped).code, 1)
+    assert.deepEqual(lines, ['reading config', 'fatal: no model'])
+  })
+
   it('should not throw when writing to an engine that has just died', async () => {
     let controller = new Controller(process.execPath, ['-e', 'process.exit(3)'])
     controller.start()

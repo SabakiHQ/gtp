@@ -59,6 +59,18 @@ describe('lineSubscribe', () => {
     assert.deepEqual(lines, ['= 囲碁'])
   })
 
+  it('should deliver an unterminated last line when the stream ends', async () => {
+    let stream = new PassThrough()
+    let lines = []
+
+    lineSubscribe(stream, (line) => lines.push(line))
+
+    stream.end('reading config\nfatal: cannot open model file')
+    await tick()
+
+    assert.deepEqual(lines, ['reading config', 'fatal: cannot open model file'])
+  })
+
   it('should stop delivering lines once unsubscribed', async () => {
     let stream = new PassThrough()
     let lines = []
@@ -72,5 +84,20 @@ describe('lineSubscribe', () => {
     await tick()
 
     assert.deepEqual(lines, ['first'])
+  })
+
+  it('should deliver the rest when asked to flush on unsubscribe', async () => {
+    let stream = new PassThrough()
+    let lines = []
+    let unsubscribe = lineSubscribe(stream, (line) => lines.push(line))
+
+    stream.write('first\nsec')
+    await tick()
+    unsubscribe({flush: true})
+
+    stream.end('ond\nthird')
+    await tick()
+
+    assert.deepEqual(lines, ['first', 'sec'])
   })
 })

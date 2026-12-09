@@ -69,7 +69,8 @@ class Controller extends EventEmitter {
     let stopped = ({code = null, signal = null, error = null}) => {
       if (this.process !== child) return
 
-      this._unsubscribeStderr()
+      // The stream may not have ended yet.
+      this._unsubscribeStderr({flush: true})
       if (this._streamController != null) this._streamController.close()
       child.stdin.destroy()
       child.stdout.destroy()
