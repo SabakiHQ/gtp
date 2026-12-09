@@ -11,11 +11,14 @@ class StreamController extends EventEmitter {
     this._unlimitedEmitter = new EventEmitter()
     this._unlimitedEmitter.setMaxListeners(Infinity)
 
+    this._outputClosed = false
+
     this.commands = []
     this.input = input
     this.output = output
 
     this.output.on('close', (evt) => {
+      this._outputClosed = true
       this._unlimitedEmitter.emit('output-close', evt)
     })
 
@@ -47,6 +50,11 @@ class StreamController extends EventEmitter {
         return
       }
 
+      if (this._outputClosed) {
+        reject(new Error('GTP engine output has stopped'))
+        return
+      }
+
       let _internalId = ++this._counter
       let eventName = `response-${_internalId}`
       let content = ''
@@ -58,6 +66,12 @@ class StreamController extends EventEmitter {
       }
 
       let cleanUp = () => {
+        let index = this.commands.findIndex(
+          (x) => x._internalId === _internalId,
+        )
+
+        if (index >= 0) this.commands.splice(index, 1)
+
         this._responseLineEmitter.removeAllListeners(eventName)
         this._unlimitedEmitter.removeListener('output-close', handleClose)
       }
@@ -79,7 +93,6 @@ class StreamController extends EventEmitter {
         if (end) {
           content = ''
 
-          this.commands.shift()
           cleanUp()
 
           resolve(response)
