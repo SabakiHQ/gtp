@@ -88,18 +88,19 @@ class StreamController extends EventEmitter {
         content += line + '\n'
 
         let response = Response.fromString(content)
-        subscriber({line, end, command, response})
 
-        if (end) {
-          content = ''
+        if (end) cleanUp()
 
-          cleanUp()
-
-          resolve(response)
-          this.emit('response-received', {
-            command,
-            response,
-          })
+        try {
+          subscriber({line, end, command, response})
+        } finally {
+          if (end) {
+            resolve(response)
+            this.emit('response-received', {
+              command,
+              response,
+            })
+          }
         }
       })
 

@@ -83,3 +83,62 @@ describe('a broken connection', () => {
     },
   )
 })
+
+describe('a throwing subscriber', () => {
+  // emit() instead of write(), so the exception comes back to the test.
+  let failOnce = (shouldThrow) => {
+    let failed = false
+
+    return (evt) => {
+      if (failed || !shouldThrow(evt)) return
+
+      failed = true
+      throw new Error('subscriber failed')
+    }
+  }
+
+  it('should get each line once', async () => {
+    let lines = []
+    let fail = failOnce(({line}) => line.startsWith('info'))
+    let response = controller.sendCommand({name: 'analyze'}, (evt) => {
+      lines.push(evt.line)
+      fail(evt)
+    })
+
+    assert.throws(() => output.emit('data', '=\ninfo move D4\n'), {
+      message: 'subscriber failed',
+    })
+    output.emit('data', 'info move Q16\n\n')
+
+    assert.deepEqual(lines, ['=', 'info move D4', 'info move Q16', ''])
+    assert.equal((await response).content, 'info move D4\ninfo move Q16')
+  })
+
+  it('should not hold up the command', {timeout: 5000}, async () => {
+    let response = controller.sendCommand(
+      {name: 'name'},
+      failOnce(({end}) => end),
+    )
+
+    assert.throws(() => output.emit('data', '= ok\n\n'), {
+      message: 'subscriber failed',
+    })
+
+    assert.equal((await response).content, 'ok')
+    assert.equal(controller.busy, false)
+  })
+
+  it('should not lose the rest of the chunk', {timeout: 5000}, async () => {
+    let response = controller.sendCommand(
+      {name: 'name'},
+      failOnce(({line}) => line === '= ok'),
+    )
+
+    assert.throws(() => output.emit('data', '= ok\n\n'), {
+      message: 'subscriber failed',
+    })
+
+    assert.equal((await response).content, 'ok')
+    assert.equal(controller.busy, false)
+  })
+})
