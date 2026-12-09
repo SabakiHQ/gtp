@@ -1,5 +1,7 @@
 const {describe, it, beforeEach} = require('node:test')
 const assert = require('node:assert/strict')
+const {spawnSync} = require('child_process')
+const {join} = require('path')
 const {PassThrough} = require('stream')
 const {Engine, StreamController} = require('..')
 
@@ -86,4 +88,36 @@ describe('commands', () => {
       assert.equal(engine.busy, false)
     },
   )
+})
+
+describe('stop', () => {
+  it('should emit stopped and flush its output before exiting', () => {
+    // On process.stdin/stdout, stop() ends the process.
+    let sgf = `(;${'B[aa];W[bb];'.repeat(20000)})`
+    let script = `
+      const {Engine} = require(${JSON.stringify(join(__dirname, '..'))})
+      let engine = new Engine('Test Engine', '0.1')
+      let sgf = '(;' + 'B[aa];W[bb];'.repeat(20000) + ')'
+
+      engine.command('printsgf', (_, out) => out.send(sgf))
+      engine.on('command-processed', ({command}) => console.error(command.name))
+      engine.on('stopped', () => console.error('stopped'))
+      engine.start()
+    `
+    let result = spawnSync(process.execPath, ['-e', script], {
+      input: 'printsgf\nquit\n',
+      encoding: 'utf8',
+      maxBuffer: 10 * 1024 * 1024,
+    })
+
+    assert.equal(result.error, undefined)
+    assert.equal(result.status, 0)
+    assert.equal(result.stdout.length, `= ${sgf}\n\n= \n\n`.length)
+    assert.equal(result.stdout, `= ${sgf}\n\n= \n\n`)
+    assert.deepEqual(result.stderr.trim().split(/\r?\n/).sort(), [
+      'printsgf',
+      'quit',
+      'stopped',
+    ])
+  })
 })

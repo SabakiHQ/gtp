@@ -161,15 +161,15 @@ module.exports = class Engine extends EventEmitter {
 
   stop() {
     this._lineReader.close()
+    this.emit('stopped')
 
     if (
       process.exit != null &&
       this._input === process.stdin &&
       this._output === process.stdout
     ) {
-      process.exit()
+      // Exits once the responses written so far have left the process.
+      process.stdout.write('', () => process.exit())
     }
-
-    this.emit('stopped')
   }
 }
