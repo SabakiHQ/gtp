@@ -1,8 +1,31 @@
 const EventEmitter = require('events')
-const {spawn, exec} = require('./ponyfills/child_process')
+const {join} = require('path')
+const {spawn} = require('./ponyfills/child_process')
 const {StreamController} = require('./main')
 const {lineSubscribe} = require('./helper')
 const {prepareSpawn} = require('./spawn')
+
+// Killing cmd.exe alone leaves the engine it started running.
+function killProcessTree(child) {
+  let kill = () => child.kill()
+
+  try {
+    let taskkill = join(
+      process.env.SystemRoot || 'C:\\Windows',
+      'System32',
+      'taskkill.exe',
+    )
+
+    spawn(taskkill, ['/pid', `${child.pid}`, '/t', '/f'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    })
+      .once('error', kill)
+      .once('exit', (code) => code !== 0 && kill())
+  } catch (err) {
+    kill()
+  }
+}
 
 class Controller extends EventEmitter {
   constructor(path, args = [], spawnOptions = {}) {
@@ -14,6 +37,7 @@ class Controller extends EventEmitter {
 
     this._streamController = null
     this._startError = null
+    this._behindShell = false
     this.process = null
   }
 
@@ -39,6 +63,8 @@ class Controller extends EventEmitter {
 
       // Throws for anything but the few errors Node reports asynchronously.
       child = spawn(command, args, options)
+
+      this._behindShell = command !== this.path || !!options.shell
     } catch (error) {
       this._startError = error
 
@@ -128,7 +154,13 @@ class Controller extends EventEmitter {
 
       // A process that failed to spawn has no pid, and kill() would signal the
       // caller's own process group. Its 'stopped' is already on the way.
-      if (this.process.pid != null) this.process.kill()
+      if (this.process.pid == null) return
+
+      if (process.platform === 'win32' && this._behindShell) {
+        killProcessTree(this.process)
+      } else {
+        this.process.kill()
+      }
     })
   }
 
