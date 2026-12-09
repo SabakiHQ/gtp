@@ -64,4 +64,26 @@ describe('commands', () => {
       assert.deepEqual(processed, names)
     },
   )
+
+  it(
+    'should not take inherited properties for commands',
+    {timeout: 5000},
+    async () => {
+      for (let name of ['toString', 'constructor', 'valueOf', '__proto__']) {
+        assert.deepEqual(await controller.sendCommand({name}), {
+          id: null,
+          content: 'unknown command',
+          error: true,
+        })
+
+        let response = await controller.sendCommand({
+          name: 'known_command',
+          args: [name],
+        })
+        assert.equal(response.content, 'false')
+      }
+
+      assert.equal(engine.busy, false)
+    },
+  )
 })

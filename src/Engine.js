@@ -10,7 +10,8 @@ module.exports = class Engine extends EventEmitter {
       protocol_version: '2',
       name: name,
       version: version,
-      known_command: ({args}, out) => out.send(`${args[0] in this.handlers}`),
+      known_command: ({args}, out) =>
+        out.send(`${Object.hasOwn(this.handlers, args[0])}`),
       list_commands: (_, out) =>
         out.send(Object.keys(this.handlers).join('\n')),
       quit: (_, out) => {
@@ -35,7 +36,7 @@ module.exports = class Engine extends EventEmitter {
 
     this.emit('command-processing', {command})
 
-    if (!(command.name in this.handlers)) {
+    if (!Object.hasOwn(this.handlers, command.name)) {
       let response = {id: command.id, content: 'unknown command', error: true}
 
       output.write(Response.toString(response))
