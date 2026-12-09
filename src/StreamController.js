@@ -57,8 +57,23 @@ class StreamController extends EventEmitter {
 
       let _internalId = ++this._counter
       let eventName = `response-${_internalId}`
+      let status = null
+      // The content so far, and the whitespace after it, which only becomes
+      // content once more text follows.
       let content = ''
-      let firstLine = true
+      let tail = ''
+
+      let append = (text) => {
+        let trimmed = text.trimEnd()
+
+        if (trimmed === '') {
+          tail += text
+        } else {
+          content =
+            content === '' ? trimmed.trimStart() : content + tail + trimmed
+          tail = text.slice(trimmed.length)
+        }
+      }
 
       let handleClose = () => {
         cleanUp()
@@ -79,15 +94,22 @@ class StreamController extends EventEmitter {
       this._unlimitedEmitter.once('output-close', handleClose)
 
       this._responseLineEmitter.on(eventName, ({line, end}) => {
-        if (firstLine && (line.length === 0 || !'=?'.includes(line[0]))) {
-          // Ignore invalid line
-          return
+        let text = line.replace(/\t/g, ' ')
+
+        if (status == null) {
+          if (line.length === 0 || !'=?'.includes(line[0])) {
+            // Ignore invalid line
+            return
+          }
+
+          // Parsed once: the following lines can only add content.
+          status = Response.fromString(text)
+          append(status.content + text.slice(text.trimEnd().length))
+        } else {
+          append('\n' + text)
         }
 
-        firstLine = false
-        content += line + '\n'
-
-        let response = Response.fromString(content)
+        let response = {id: status.id, content, error: status.error}
 
         if (end) cleanUp()
 

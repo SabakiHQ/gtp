@@ -37,6 +37,17 @@ describe('responses', () => {
       ),
     )
   })
+
+  it('should not parse the whole response again for every line', async (t) => {
+    // That made a long analysis stream slower with every line.
+    let fromString = t.mock.method(Response, 'fromString')
+    let response = controller.sendCommand({name: 'analyze'})
+
+    output.write('= info move D4\n' + 'info move Q16\n'.repeat(1000) + '\n')
+
+    assert.equal((await response).content.split('\n').length, 1001)
+    assert.equal(fromString.mock.callCount(), 1)
+  })
 })
 
 describe('a broken connection', () => {
