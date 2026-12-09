@@ -36,16 +36,15 @@ module.exports = class Engine extends EventEmitter {
     this.emit('command-processing', {command})
 
     if (!(command.name in this.handlers)) {
-      output.write(
-        Response.toString({
-          id: command.id,
-          error: true,
-          content: 'unknown command',
-        }),
-      )
+      let response = {id: command.id, content: 'unknown command', error: true}
+
+      output.write(Response.toString(response))
       output.write('\n\n')
 
+      this.emit('command-processed', {command, response})
+
       this.busy = false
+      await this._processCommands({output})
       return
     }
 
